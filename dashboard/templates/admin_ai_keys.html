@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>{{ brand_name }} · AI Keys</title>
+  <script src="{{ url_for('static', filename='theme-init.js') }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    .admin-wrap { max-width: 1000px; margin: 0 auto; padding: 40px 24px 64px; }
+    .admin-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+    .admin-top h1 { margin: 0; font-family: var(--font-display); font-size: 30px; color: var(--text-bright); }
+    .admin-top a { color: var(--text-muted); font-size: 13px; font-weight: 600; text-decoration: none; }
+    .admin-top a:hover { color: var(--danger); }
+    .banner { padding: 10px 16px; border-radius: var(--r-sm); font-size: 13px; font-weight: 600; margin-bottom: 18px; }
+    .banner.ok  { background: rgba(61,220,132,.12); border: 1px solid rgba(61,220,132,.35); color: var(--ok); }
+    .banner.bad { background: var(--danger-tint); border: 1px solid rgba(var(--danger-rgb),.35); color: var(--danger); }
+    .sec { position: relative; background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 22px 24px; margin-bottom: 24px; }
+    .sec::before { content: ""; position: absolute; left: -1px; top: -1px; width: 8px; height: 8px; background: var(--accent); }
+    .sec h2 { margin: 0 0 4px; font-size: 17px; color: var(--text-bright); }
+    .sec .sub { color: var(--text-muted); font-size: 12.5px; margin-bottom: 16px; }
+    .act-grid { display: grid; grid-template-columns: 170px 1fr 190px; gap: 12px; align-items: end; }
+    .act-grid label { font-size: 12px; font-weight: 700; color: var(--text-main); margin-bottom: 6px; }
+    .act-grid input, .act-grid select { width: 100%; box-sizing: border-box; }
+    .btn-sm { padding: 8px 14px; font-size: 12.5px; font-weight: 700; border-radius: var(--r-sm); cursor: pointer;
+              font-family: inherit; text-decoration: none; display: inline-block; line-height: 1.2;
+              background: var(--bg-muted); color: var(--text-main); border: 1px solid var(--border-hi); }
+    .btn-sm:hover { background: var(--bg-surface); color: var(--text-bright); text-decoration: none; }
+    .btn-sm.danger { background: var(--danger-tint); border-color: rgba(var(--danger-rgb),.35); color: var(--danger); }
+    .btn-sm:disabled { opacity: .5; cursor: default; }
+    .tabs { display: flex; gap: 4px; margin-bottom: 24px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+    .tab { padding: 10px 18px; margin-bottom: -1px; font-size: 13.5px; font-weight: 700; color: var(--text-muted);
+           text-decoration: none; border-bottom: 2px solid transparent; }
+    .tab:hover { color: var(--text-bright); text-decoration: none; }
+    .tab.active { color: var(--text-bright); border-bottom-color: var(--accent); }
+    .cb { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); font-size: 13px; }
+    th { color: var(--text-muted); font-weight: 700; }
+    td code { font-family: var(--font-mono); font-size: 12px; }
+    .empty { color: var(--text-muted); font-size: 13.5px; padding: 26px 0; text-align: center; }
+  </style>
+  <script src="{{ url_for('static', filename='script.js') }}" defer></script>
+  <link rel="icon" href="{{ brand_favicon_url }}" type="image/png">
+</head>
+<body>
+<div class="admin-wrap">
+  <div class="admin-top">
+    <h1>AI Keys</h1>
+    <a href="{{ url_for('admin.logout') }}">Log out</a>
+  </div>
+
+  {% if request.args.get('ok') == 'added' %}<div class="banner ok">Key saved.</div>{% endif %}
+  {% if request.args.get('ok') == 'removed' %}<div class="banner ok">Key removed.</div>{% endif %}
+  {% if request.args.get('ok') == 'bypass' %}<div class="banner ok">Owner bypass updated.</div>{% endif %}
+  {% if request.args.get('error') == 'provider' %}<div class="banner bad">Pick a valid provider (groq / openrouter / tavily).</div>{% endif %}
+  {% if request.args.get('error') == 'format' %}<div class="banner bad">Key looks wrong: 16–300 chars, no spaces or commas.</div>{% endif %}
+  {% if request.args.get('error') == 'duplicate' %}<div class="banner bad">That key is already saved.</div>{% endif %}
+  {% if request.args.get('error') == 'db' %}<div class="banner bad">Couldn't reach MongoDB to save the key.</div>{% endif %}
+
+  <div class="tabs">
+    <a class="tab" href="{{ url_for('admin.admin_page') }}">Main</a>
+    <a class="tab" href="{{ url_for('admin.admin_page', tab='servers') }}">Servers</a>
+    <a class="tab" href="{{ url_for('admin.admin_page', tab='broadcast') }}">Broadcast</a>
+    <a class="tab" href="{{ url_for('admin.admin_page', tab='errors') }}">Errors</a>
+    <a class="tab" href="{{ url_for('admin.admin_page', tab='audit') }}">Audit</a>
+    <a class="tab" href="{{ url_for('admin.admin_page', tab='console') }}">Console</a>
+    <a class="tab active" href="{{ url_for('extras.admin_ai_keys_page') }}">AI Keys</a>
+    <a class="tab" href="{{ url_for('extras.admin_health_page') }}">Health</a>
+  </div>
+
+  <div class="sec">
+    <h2>Owner bypass</h2>
+    <div class="sub">When this is on, the bot owner (set AI_OWNER_USER_ID in env) can talk to the AI in any server, even one where AI chat is switched off. Discord-level permissions still apply.</div>
+    <form method="post" action="{{ url_for('extras.admin_ai_keys_owner_bypass') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label class="cb"><input type="checkbox" name="enabled" value="1" {{ 'checked' if owner_bypass }} onchange="this.form.submit()"> Owner bypass is <b>{{ 'ON' if owner_bypass else 'OFF' }}</b></label>
+    </form>
+  </div>
+
+  <div class="sec">
+    <h2>LLM API keys</h2>
+    <div class="sub">Groq and OpenRouter (free models only) power the AI chat. Tavily is optional, for web search. Keys are round-robin'd and auto-skipped on rate-limit / auth failure. The full key never leaves the server.</div>
+
+    <form method="post" action="{{ url_for('extras.admin_ai_keys_add') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="act-grid">
+        <div>
+          <label>Provider</label>
+          <select name="provider">
+            {% for p in providers %}<option value="{{ p }}">{{ p }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label>API key</label>
+          <input type="password" name="key" autocomplete="off" required minlength="16" maxlength="300" placeholder="paste the key here">
+        </div>
+        <div>
+          <label>Label (optional)</label>
+          <input type="text" name="label" maxlength="40" placeholder="free tier #1">
+        </div>
+      </div>
+      <div class="act-grid" style="margin-top:10px">
+        <div>
+          <label>Tier</label>
+          <select name="tier"><option value="free">free</option><option value="paid">paid</option></select>
+        </div>
+        <div></div>
+        <div><button class="btn-sm" type="submit">Add key</button></div>
+      </div>
+    </form>
+
+    {% if keys %}
+    <table style="margin-top: 18px;">
+      <thead><tr><th>Provider</th><th>Label</th><th>Key</th><th>Tier</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+        {% for k in keys %}
+        <tr>
+          <td>{{ k.provider }}</td>
+          <td>{{ k.label or '—' }}</td>
+          <td><code>{{ k.masked }}</code> <small>{{ k.source }}</small></td>
+          <td>{{ k.tier }}</td>
+          <td>
+            {% if k.status == 'ok' %}<span style="color: var(--ok)">ok</span>
+            {% elif k.status == 'rate' %}<span style="color: var(--warn)">rate-limited</span>
+            {% elif k.status == 'auth' %}<span style="color: var(--danger)">auth-failed</span>
+            {% else %}<span style="color: var(--text-muted)">off</span>{% endif %}
+          </td>
+          <td>
+            <form method="post" action="{{ url_for('extras.admin_ai_keys_toggle', key_id=k.id) }}" style="display:inline">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="enabled" value="{{ '0' if k.enabled else '1' }}">
+              <button class="btn-sm" type="submit">{{ 'Disable' if k.enabled else 'Enable' }}</button>
+            </form>
+            <button class="btn-sm" type="button" onclick="testKey('{{ k.id }}', this)">Test</button>
+            <form method="post" action="{{ url_for('extras.admin_ai_keys_remove', key_id=k.id) }}" style="display:inline" onsubmit="return confirm('Remove this key?')">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn-sm danger" type="submit">Remove</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty">No keys yet. Add one above, or set GROQ_API_KEY / OPENROUTER_API_KEY in the environment.</div>
+    {% endif %}
+  </div>
+</div>
+
+<script>
+async function testKey(id, btn) {
+  btn.disabled = true;
+  btn.textContent = 'Testing…';
+  const fd = new FormData();
+  fd.append('csrf_token', '{{ csrf_token() }}');
+  try {
+    const r = await fetch('{{ url_for("extras.admin_ai_keys_test", key_id="__ID__") }}'.replace('__ID__', id), {
+      method: 'POST', body: fd, headers: {'X-CSRFToken': '{{ csrf_token() }}'}
+    });
+    const j = await r.json();
+    alert(j.detail || (j.ok ? 'OK' : 'Failed'));
+  } catch (e) { alert('request failed: ' + e); }
+  btn.disabled = false;
+  btn.textContent = 'Test';
+}
+</script>
+{% include '_footer.html' %}
+</body>
+</html>

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>{{ brand_name }} · Partner Counter</title>
+  <script src="{{ url_for('static', filename='theme-init.js') }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    .t-content { flex:1; min-width:0; overflow-y:auto; padding:0 24px; background:var(--bg-base); }
+    .pc-label { display:block; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--text-muted); margin:14px 0 5px; }
+    .pc-note { font-size:12px; color:var(--text-muted); line-height:1.6; }
+    .pc-note code { background:var(--bg-overlay); padding:1px 5px; border-radius:3px; }
+    .pc-table { width:100%; border-collapse:collapse; font-size:13px; }
+    .pc-table td { padding:8px 8px 8px 0; border-top:1px solid var(--border); color:var(--text-bright); }
+    select[multiple] { min-height:90px; }
+  </style>
+  <script src="{{ url_for('static', filename='script.js') }}" defer></script>
+  <link rel="icon" href="{{ brand_favicon_url }}" type="image/png">
+</head>
+<body>
+  {% set active_nav = 'partners' %}
+  {% include '_sidebar.html' %}
+  <div class="t-content"><div class="container">
+    {% if saved %}<div class="embed success"><strong>Saved.</strong></div>{% endif %}
+
+    <div class="embed">
+      <h2>Partner Counter</h2>
+      <p class="pc-note">Every Discord invite link posted in the picked channel by a member with the picked role adds 1 partner. A message with two links adds 2.
+      The board is <code>/partner leaderboard [member]</code>. Counts reset only here.</p>
+    </div>
+
+    <div class="embed">
+      <form method="POST">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="pc-label">Channel to count in (blank = off)</label>
+        <select name="channel_id">
+          <option value="">— off —</option>
+          {% for c in channels %}<option value="{{ c.id }}" {% if cfg.channel_id|string == c.id|string %}selected{% endif %}>#{{ c.name }}</option>{% endfor %}
+        </select>
+
+        <label class="pc-label">Role required to count</label>
+        <select name="role_id">
+          <option value="">— none —</option>
+          {% for r in roles %}<option value="{{ r.id }}" {% if cfg.role_id|string == r.id|string %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
+        </select>
+
+        <label class="pc-label">Role allowed to run /partner leaderboard</label>
+        <select name="command_role_id">
+          <option value="">— admins + Manage Server —</option>
+          {% for r in roles %}<option value="{{ r.id }}" {% if cfg.command_role_id|string == r.id|string %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
+        </select>
+
+        <label class="pc-label">Cap per message (blank = no cap)</label>
+        <input type="number" name="max_links" min="0" value="{{ cfg.max_links if cfg.max_links is not none else '' }}">
+
+        <label class="pc-label" style="display:flex;align-items:center;gap:8px;">
+          <input type="checkbox" name="halve_over_cap" {% if cfg.halve_over_cap %}checked{% endif %}> Halve links above the cap instead of using the cap
+        </label>
+
+        <div style="margin-top:16px;"><button type="submit">Save</button></div>
+      </form>
+    </div>
+
+    <div class="embed">
+      <h2>Counts</h2>
+      {% if rows %}
+      <table class="pc-table">
+        {% for row in rows %}<tr><td>{{ row.user_id }}</td><td>{{ row.get('name') or '' }}</td><td><strong>{{ row.count }}</strong></td></tr>{% endfor %}
+      </table>
+      {% else %}<p class="pc-note">Nobody has counted yet.</p>{% endif %}
+      <form method="POST" style="margin-top:16px;" onsubmit="return confirm('Reset every partner count to 0? Members stay on the list.');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="reset">
+        <button type="submit" class="btn-xs btn-xs-danger">Reset counts</button>
+      </form>
+    </div>
+  </div></div>
+</body>
+</html>

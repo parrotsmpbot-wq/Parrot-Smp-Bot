@@ -1,0 +1,62 @@
+
+"""Data for the dashboard's "Bot Changes" page (sidebar -> Bot Changes).
+
+EVERY change made to this bot gets an entry here - whoever makes it (a person or an AI).
+Newest first: add the new entry at the TOP of CHANGES. See CLAUDE.md for the rules.
+
+Entry fields:
+    date      "YYYY-MM-DD"
+    title     short, plain words
+    tags      any of: "Commands", "Dashboard", "Admin", "Staff", "Members", "Fix", "Database"
+    summary   one or two sentences: what changed and why it matters
+    details   list of short bullets (behaviour, settings, limits)       [optional]
+    commands  list of command names, written like "/applications setqueue"  [optional]
+    files     list of files touched                                     [optional]
+"""
+
+CHANGES = [
+    {
+        "date": "2026-12-07",
+        "title": "Admin Health: database health",
+        "tags": ["Admin", "Fix"],
+        "summary": "The admin Health tab now has a Database health section, and the MongoDB check on it is fixed.",
+        "details": [
+            "Shows ping speed, a real write + read test, storage used against your plan limit, server info and a table of every collection with its size.",
+            "Fixed: the MongoDB check always showed green, even when the database was down.",
+            "Set DB_SIZE_LIMIT_MB if your database plan is not the 512 MB free one.",
+        ],
+        "files": ["utils/health.py", "dashboard/extras.py", "dashboard/templates/admin_health.html"],
+    },
+    {
+        "date": "2026-12-07",
+        "title": "Private bot mode (one server only)",
+        "tags": ["Admin", "Dashboard"],
+        "summary": "Set GUILD_ID to your server's ID and the bot works only there. Set in branding.py (reads the GUILD_ID env var).",
+        "details": [
+            "The bot leaves every other server on start and leaves at once if someone adds it elsewhere.",
+            "Slash commands and text commands are refused in any other server and in DMs.",
+            "All 'Add to Discord' / invite buttons on the dashboard are hidden, and only the GUILD_ID server opens on the dashboard.",
+            "GUILD_ID empty = public bot as before. BOT_PRIVATE=false turns private mode off.",
+            "Discord's own Add App button is set in the Developer Portal: Installation -> Install Link: None, and Bot -> untick Public Bot.",
+        ],
+        "files": ["branding.py", "main.py", "dashboard/botguilds.py", "dashboard/routes.py", ".env.example"],
+    },
+    {
+        "date": "2026-12-07",
+        "title": "AI chat: commands now run reliably and follow permissions",
+        "tags": ["Fix", "Commands", "Admin"],
+        "summary": "The AI could miss commands or fail when running them. It now runs every command it is allowed to, and obeys Command Permissions like a normal member would.",
+        "details": [
+            "Fixed: tools ran on a new event loop, which broke database and Discord calls. They now run on the bot's own loop.",
+            "Fixed: the AI only saw the first 200 of 232 commands. list_commands now takes a search word and shows all.",
+            "The AI now respects the Command Permissions page. Server admins and the bot owner can run everything.",
+            "Commands that need a file upload or a pop-up form give a clear message instead of an error.",
+            "Fake interaction now supports original_response, edit_original_response and follow-up messages.",
+            "The AI is now given the full command list up front and told to run commands instead of guessing. It no longer says a command (like /mute) doesn't exist; it says when you lack permission.",
+            "Fixed the \"live sync failed: E11000 duplicate key\" error: registering a command twice at the same moment is now ignored.",
+            "Tool limit raised to 8 steps and 100 seconds per command.",
+        ],
+        "files": ["database/models.py", "cogs/ai_chat.py", "utils/ai_actions.py", "utils/ai_tools.py",
+                  "utils/console_runner.py", "utils/personality.py", "dashboard/bot_changes.py"],
+    },
+]

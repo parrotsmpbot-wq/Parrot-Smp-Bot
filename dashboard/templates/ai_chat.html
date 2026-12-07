@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ brand_name }} · AI Chat</title>
+  <script src="{{ url_for('static', filename='theme-init.js') }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    .t-content { flex:1; overflow-y:auto; padding:36px 44px; background:var(--bg-base); }
+    .page-title { font-size:24px; font-weight:800; letter-spacing:-0.03em; color:var(--text-bright); margin-bottom:4px; }
+    .page-sub   { color:var(--text-muted); font-size:13px; margin-bottom:32px; }
+    .t-section { background:var(--bg-surface); border:1px solid var(--border); border-radius:var(--r-lg); padding:24px 26px; margin-bottom: 24px; }
+    .t-section h2 { font-size:15px; font-weight:700; color:var(--text-bright); margin: 0 0 4px; }
+    .t-section .sub { color: var(--text-muted); font-size: 12.5px; margin-bottom: 16px; }
+    .t-label { display:block; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.07em; color:var(--text-muted); margin-bottom:6px; }
+    .row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .cb { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; }
+    .btn { padding: 8px 16px; font-size: 13px; font-weight: 700; border-radius: var(--r-sm); cursor: pointer;
+           background: var(--accent); color: white; border: none; font-family: inherit; }
+    .banner-ok { background: rgba(61,220,132,.12); border:1px solid rgba(61,220,132,.35); color: var(--ok);
+                 padding: 10px 16px; border-radius: var(--r-sm); font-size: 13px; margin-bottom: 16px; }
+    .warn { color: var(--warn); font-size: 12px; }
+    .ok { color: var(--ok); font-size: 12px; }
+  </style>
+  <script src="{{ url_for('static', filename='script.js') }}" defer></script>
+  <link rel="icon" href="{{ brand_favicon_url }}" type="image/png">
+</head>
+<body>
+
+{% set active_nav = 'ai_chat' %}
+{% include '_sidebar.html' %}
+
+<div class="t-content">
+  <div class="page-title">AI Chat</div>
+  <p class="page-sub">Server assistant AI: <b>@mention</b> the bot (or reply to it) and it chats, can run any bot command on behalf of the person talking to it, can read live server data, and can search the web. Switched on per server here. The LLM API keys live on <a href="{{ url_for('extras.admin_ai_keys_page') }}">/admin → AI Keys</a>.</p>
+
+  {% if request.args.get('ok') == 'saved' %}<div class="banner-ok">Saved.</div>{% endif %}
+
+  <div class="t-section">
+    <h2>Activation</h2>
+    <div class="sub">When this is off, the bot never responds to mentions as the AI. The owner can still talk to it in any server when /admin → AI Keys → Owner bypass is on.</div>
+
+    {% if not configured %}
+    <p class="warn">⚠ No LLM API key is set. Add a Groq or OpenRouter (free) key on <a href="{{ url_for('extras.admin_ai_keys_page') }}">/admin → AI Keys</a> first.</p>
+    {% else %}
+    <p class="ok">✓ An LLM API key is configured.</p>
+    {% endif %}
+
+    <form method="post" action="{{ url_for('extras.ai_chat_save', guild_id=guild_id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="row">
+        <label class="cb"><input type="checkbox" name="enabled" value="1" {{ 'checked' if enabled }} onchange="document.getElementById('ai-enabled-label').textContent = this.checked ? 'ON' : 'OFF'"> AI chat is <b id="ai-enabled-label">{{ 'ON' if enabled else 'OFF' }}</b></label>
+      </div>
+      <div class="row">
+        <label class="cb"><input type="checkbox" name="search_enabled" value="1" {{ 'checked' if search_enabled }} {{ '' if search_configured else 'disabled' }}> Web search (needs a Tavily key on /admin → AI Keys)</label>
+      </div>
+      {% if not search_configured %}<p class="warn">No Tavily key set — web search will stay off until you add one.</p>{% endif %}
+      <button class="btn" type="submit">Save</button>
+    </form>
+  </div>
+
+  <div class="t-section">
+    <h2>How it works</h2>
+    <div class="sub">A quick reference for members and staff.</div>
+    <p style="font-size:13px; line-height:1.7; color: var(--text-main)">
+      • <b>Trigger</b>: @mention the bot or reply to one of its messages.<br>
+      • <b>Memory</b>: the AI remembers short facts per person, per server.<br>
+      • <b>Commands</b>: the AI can run any bot command on behalf of the person talking to it. It uses the same <code>console_bypass</code> mechanism the <code>/admin → Console</code> tab uses, so the per-server enable/role gate in <code>@command_check</code> is bypassed. Discord-level permission checks (administrator, manage server, role hierarchy) are <b>not</b> bypassed — the AI obeys the same Discord permissions the user has.<br>
+      • <b>Read-only data</b>: the AI can pull this server's open tickets, market listings, top XP, vouch counts and build queue.<br>
+      • <b>Web search</b>: only when enabled here AND a Tavily key is set.<br>
+      • <b>Cooldown</b>: 4 seconds per member.
+    </p>
+  </div>
+</div>
+{% include '_footer.html' %}
+</body>
+</html>

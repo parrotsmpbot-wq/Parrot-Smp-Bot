@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>{{ brand_name }} · Status Roles</title>
+  <script src="{{ url_for('static', filename='theme-init.js') }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    .t-content { flex:1; min-width:0; overflow-y:auto; padding:0 24px; background:var(--bg-base); }
+    .sr-label { display:block; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--text-muted); margin:14px 0 5px; }
+    .sr-note { font-size:12px; color:var(--text-muted); line-height:1.6; }
+    .sr-note code { background:var(--bg-overlay); padding:1px 5px; border-radius:3px; }
+    .sr-table { width:100%; border-collapse:collapse; font-size:13px; }
+    .sr-table td { padding:8px 8px 8px 0; border-top:1px solid var(--border); color:var(--text-bright); }
+  </style>
+  <script src="{{ url_for('static', filename='script.js') }}" defer></script>
+  <link rel="icon" href="{{ brand_favicon_url }}" type="image/png">
+</head>
+<body>
+  {% set active_nav = 'status_roles' %}
+  {% include '_sidebar.html' %}
+  <div class="t-content"><div class="container">
+    {% if saved %}<div class="embed success"><strong>{{ 'Deleted.' if saved == 'deleted' else 'Saved.' }}</strong> The bot applies this within a minute.</div>{% endif %}
+
+    <div class="embed">
+      <h2>Status Roles</h2>
+      <p class="sr-note">Add as many as you like. Members who put the text in their custom status (and/or wear the chosen server tag) get that entry's role.
+      Roles are set here only. Post an entry's live embeds with <code>/statusrole active</code> and <code>/statusrole removed</code>.
+      The bot needs the <strong>Presence</strong> privileged intent for this.</p>
+    </div>
+
+    <div class="embed">
+      <h2>Your status roles ({{ entries|length }})</h2>
+      {% if entries %}
+      <table class="sr-table">
+        {% for e in entries %}
+        <tr>
+          <td><strong>{{ e.name or 'Status role' }}</strong><br>
+            <span class="sr-note">{{ role_names.get(e.role_id|string, 'role missing') }} ·
+              {% if e.mode == 'tag' %}tag {{ e.tag or "(this server's)" }}
+              {% elif e.mode == 'either' %}"{{ e.text }}" or tag {{ e.tag or "(this server's)" }}
+              {% else %}status "{{ e.text }}"{% endif %}</span></td>
+          <td>{% if e.get('enabled', True) %}<span style="color:#57F287;">● Enabled</span>{% else %}<span style="color:var(--text-muted);">○ Disabled</span>{% endif %}</td>
+          <td style="text-align:right;white-space:nowrap;">
+            <a href="?edit={{ e.id }}#form"><button type="button">Edit</button></a>
+            <form method="POST" style="display:inline;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="entry_id" value="{{ e.id }}">
+              <button type="submit" name="action" value="{{ 'disable' if e.get('enabled', True) else 'enable' }}">{{ 'Disable' if e.get('enabled', True) else 'Enable' }}</button>
+              <button type="submit" name="action" value="delete" onclick="return confirm('Delete this status role? Its member history is deleted too (the role stays on members).');">Delete</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </table>
+      {% else %}<p class="sr-note">None yet. Add one below.</p>{% endif %}
+    </div>
+
+    <div class="embed" id="form">
+      <h2>{{ 'Edit: ' ~ (editing.name or 'Status role') if editing else 'Add a status role' }}</h2>
+      {% set cfg = editing or {} %}
+      <form method="POST">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="entry_id" value="{{ cfg.id or '' }}">
+        <label class="sr-label">Name (shown in the embed and the command list)</label>
+        <input type="text" name="name" maxlength="50" value="{{ cfg.name or '' }}" placeholder="e.g. Pixel status">
+
+        <label class="sr-label">Role</label>
+        <select name="role_id">
+          <option value="">— none —</option>
+          {% for r in roles %}<option value="{{ r.id }}" {% if cfg.role_id|string == r.id|string %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
+        </select>
+
+        <label class="sr-label">What earns the role</label>
+        <select name="mode" id="sr-mode">
+          <option value="status" {% if cfg.get('mode', 'status') == 'status' %}selected{% endif %}>Custom status contains the text</option>
+          <option value="tag" {% if cfg.get('mode') == 'tag' %}selected{% endif %}>Wears a server tag</option>
+          <option value="either" {% if cfg.get('mode') == 'either' %}selected{% endif %}>Either one</option>
+        </select>
+
+        <div id="sr-text-wrap">
+          <label class="sr-label">Status text (case-insensitive)</label>
+          <input type="text" name="text" maxlength="100" value="{{ cfg.text or '' }}" placeholder="e.g. pixel">
+        </div>
+
+        <div id="sr-tag-wrap">
+          <label class="sr-label">Server tag to look for</label>
+          <input type="text" name="tag" maxlength="60" value="{{ cfg.tag or '' }}" placeholder="e.g. PXL, or a server ID. Empty = this server's tag">
+          <p class="sr-note">Type the tag text (like <code>PXL</code>) or the ID of the server the tag belongs to. The member must have the tag turned on in their profile.</p>
+        </div>
+
+        <label class="sr-label" style="display:flex;align-items:center;gap:8px;">
+          <input type="checkbox" name="enabled" {% if cfg.get('enabled', True) %}checked{% endif %}> Enabled
+        </label>
+
+        <div style="margin-top:16px;">
+          <button type="submit" name="action" value="save">{{ 'Save changes' if editing else 'Add status role' }}</button>
+          {% if editing %}<a href="{{ url_for('dashboard.status_roles_page', guild_id=guild_id) }}"><button type="button">Cancel</button></a>{% endif %}
+        </div>
+      </form>
+    </div>
+
+    <div class="embed">
+      <h2>Recent status members</h2>
+      {% if members %}
+      <table class="sr-table">
+        {% for m in members %}
+        <tr>
+          <td>{{ m.user_id }}</td>
+          <td>{{ m.get('status') }}</td>
+          <td>{% if m.get('removed_at') %}{{ m.removed_at.strftime('%Y-%m-%d %H:%M') }}{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </table>
+      {% else %}<p class="sr-note">Nobody has qualified yet.</p>{% endif %}
+    </div>
+  </div></div>
+  <script>
+    (function () {
+      var mode = document.getElementById('sr-mode');
+      function sync() {
+        document.getElementById('sr-text-wrap').style.display = mode.value === 'tag' ? 'none' : '';
+        document.getElementById('sr-tag-wrap').style.display = mode.value === 'status' ? 'none' : '';
+      }
+      mode.addEventListener('change', sync); sync();
+    })();
+  </script>
+</body>
+</html>

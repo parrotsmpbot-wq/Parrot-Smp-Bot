@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>{{ brand_name }} · Health</title>
+  <script src="{{ url_for('static', filename='theme-init.js') }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    .admin-wrap { max-width: 1000px; margin: 0 auto; padding: 40px 24px 64px; }
+    .admin-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+    .admin-top h1 { margin: 0; font-family: var(--font-display); font-size: 30px; color: var(--text-bright); }
+    .admin-top a { color: var(--text-muted); font-size: 13px; font-weight: 600; text-decoration: none; }
+    .admin-top a:hover { color: var(--danger); }
+    .sec { position: relative; background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 22px 24px; margin-bottom: 24px; }
+    .sec::before { content: ""; position: absolute; left: -1px; top: -1px; width: 8px; height: 8px; background: var(--accent); }
+    .sec h2 { margin: 0 0 4px; font-size: 17px; color: var(--text-bright); }
+    .sec .sub { color: var(--text-muted); font-size: 12.5px; margin-bottom: 16px; }
+    .tabs { display: flex; gap: 4px; margin-bottom: 24px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+    .tab { padding: 10px 18px; margin-bottom: -1px; font-size: 13.5px; font-weight: 700; color: var(--text-muted);
+           text-decoration: none; border-bottom: 2px solid transparent; }
+    .tab:hover { color: var(--text-bright); text-decoration: none; }
+    .tab.active { color: var(--text-bright); border-bottom-color: var(--accent); }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+    .badge.green { background: rgba(61,220,132,.15); color: var(--ok); border: 1px solid rgba(61,220,132,.35); }
+    .badge.amber { background: rgba(251,191,36,.15); color: var(--warn); border: 1px solid rgba(251,191,36,.35); }
+    .badge.red   { background: var(--danger-tint); color: var(--danger); border: 1px solid rgba(var(--danger-rgb),.35); }
+    .comp-grid { display: grid; grid-template-columns: 200px 120px 1fr; gap: 10px 14px; font-size: 13px; }
+    .comp-grid .name { font-weight: 700; color: var(--text-bright); }
+    .tbl-wrap { overflow-x: auto; }
+    table.dbt { width: 100%; border-collapse: collapse; font-size: 13px; }
+    table.dbt th { text-align: left; color: var(--text-muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; padding: 6px 10px; border-bottom: 1px solid var(--border); }
+    table.dbt td { padding: 7px 10px; border-bottom: 1px solid var(--border); color: var(--text); }
+    table.dbt td.num, table.dbt th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    table.dbt td.nm { font-family: var(--font-mono); font-size: 12px; color: var(--text-bright); }
+    .info-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin-top: 18px; }
+    .info-grid div { background: var(--bg-base, transparent); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+    .info-grid small { display: block; color: var(--text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+    .info-grid b { color: var(--text-bright); font-size: 14px; }
+    .comp-grid .detail { color: var(--text-muted); font-family: var(--font-mono); font-size: 12px; }
+  </style>
+  <script src="{{ url_for('static', filename='script.js') }}" defer></script>
+  <link rel="icon" href="{{ brand_favicon_url }}" type="image/png">
+</head>
+<body>
+<div class="admin-wrap">
+  <div class="admin-top">
+    <h1>Health</h1>
+    <a href="{{ url_for('admin.logout') }}">Log out</a>
+  </div>
+
+  <div class="tabs">
+    <a class="tab" href="{{ url_for('admin.admin_page') }}">Main</a>
+    <a class="tab" href="{{ url_for('admin.admin_page', tab='servers') }}">Servers</a>
+    <a class="tab" href="{{ url_for('admin.admin_page', tab='broadcast') }}">Broadcast</a>
+    <a class="tab" href="{{ url_for('admin.admin_page', tab='errors') }}">Errors</a>
+    <a class="tab" href="{{ url_for('admin.admin_page', tab='audit') }}">Audit</a>
+    <a class="tab" href="{{ url_for('admin.admin_page', tab='console') }}">Console</a>
+    <a class="tab" href="{{ url_for('extras.admin_ai_keys_page') }}">AI Keys</a>
+    <a class="tab active" href="{{ url_for('extras.admin_health_page') }}">Health</a>
+  </div>
+
+  <div class="sec">
+    <h2>Overall</h2>
+    <div class="sub">A live probe of MongoDB, the bot service (heartbeat), log saving and the dashboard. The public landing page's footer status dot calls <code>/api/public-status</code> (cached 30s).</div>
+    <div>
+      <span class="badge {{ health.overall }}">{{ health.overall }}</span>
+      <small style="color: var(--text-muted); margin-left: 12px">checked {{ health.checked_at }}</small>
+    </div>
+  </div>
+
+  <div class="sec">
+    <h2>Components</h2>
+    <div class="sub">Per-component detail. Reload the page to re-probe.</div>
+    <div class="comp-grid">
+      {% for c in health.components %}
+      <div class="name">{{ c.name }}</div>
+      <div><span class="badge {{ c.status }}">{{ c.status }}</span></div>
+      <div class="detail">{{ c.detail }}</div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="sec">
+    <h2>Database health <span class="badge {{ dbh.overall }}" style="margin-left:8px">{{ dbh.overall }}</span></h2>
+    <div class="sub">Speed, a real write and read test, how full the database is, and the biggest collections. Storage is measured against {{ dbh.info.get('Storage used', '').split(' of ')[-1] or '512 MB' }}; set <code>DB_SIZE_LIMIT_MB</code> if your plan is bigger. Reload to re-check.</div>
+    <div class="comp-grid">
+      {% for c in dbh.checks %}
+      <div class="name">{{ c.name }}</div>
+      <div><span class="badge {{ c.status }}">{{ c.status }}</span></div>
+      <div class="detail">{{ c.detail }}</div>
+      {% endfor %}
+    </div>
+    {% if dbh.info %}
+    <div class="info-grid">
+      {% for k, v in dbh.info.items() %}<div><small>{{ k }}</small><b>{{ v }}</b></div>{% endfor %}
+    </div>
+    {% endif %}
+  </div>
+
+  {% if dbh.collections %}
+  <div class="sec">
+    <h2>Collections</h2>
+    <div class="sub">Biggest first. Size = the data; Storage = space on disk; Indexes = space used by indexes.</div>
+    <div class="tbl-wrap">
+      <table class="dbt">
+        <thead><tr><th>Collection</th><th class="num">Documents</th><th class="num">Data</th><th class="num">Storage</th><th class="num">Indexes</th></tr></thead>
+        <tbody>
+          {% for c in dbh.collections %}
+          <tr><td class="nm">{{ c.name }}</td><td class="num">{{ c.count_h }}</td><td class="num">{{ c.size_h }}</td><td class="num">{{ c.storage_h }}</td><td class="num">{{ c.index_size_h }} ({{ c.indexes }})</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% include '_footer.html' %}
+</body>
+</html>

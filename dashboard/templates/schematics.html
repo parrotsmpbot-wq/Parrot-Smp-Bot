@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ brand_name }} · Schematics</title>
+  <script src="{{ url_for('static', filename='theme-init.js') }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    .t-content { flex:1; overflow-y:auto; padding:36px 44px; background:var(--bg-base); }
+    .page-title { font-size:24px; font-weight:800; letter-spacing:-0.03em; color:var(--text-bright); margin-bottom:4px; }
+    .page-sub   { color:var(--text-muted); font-size:13px; margin-bottom:32px; }
+    .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:24px; margin-bottom:32px; }
+    @media(max-width:960px){ .grid2{ grid-template-columns:1fr; } }
+    .t-section { background:var(--bg-surface); border:1px solid var(--border); border-radius:var(--r-lg); padding:24px 26px; }
+    .t-section h2 { font-size:15px; font-weight:700; color:var(--text-bright); margin: 0 0 4px; }
+    .t-section .sub { color: var(--text-muted); font-size: 12.5px; margin-bottom: 16px; }
+    .t-label { display:block; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.07em; color:var(--text-muted); margin-bottom:6px; }
+    .field { margin-bottom: 14px; }
+    .field input, .field select, .field textarea { width: 100%; box-sizing: border-box; }
+    .btn { padding: 8px 16px; font-size: 13px; font-weight: 700; border-radius: var(--r-sm); cursor: pointer;
+           background: var(--accent); color: white; border: none; font-family: inherit; }
+    .banner-ok { background: rgba(61,220,132,.12); border:1px solid rgba(61,220,132,.35); color: var(--ok);
+                 padding: 10px 16px; border-radius: var(--r-sm); font-size: 13px; margin-bottom: 16px; }
+    .banner-bad { background: var(--danger-tint); border:1px solid rgba(var(--danger-rgb),.35); color: var(--danger);
+                 padding: 10px 16px; border-radius: var(--r-sm); font-size: 13px; margin-bottom: 16px; }
+    table { width:100%; border-collapse: collapse; margin-top: 8px; }
+    th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); font-size: 12.5px; }
+    th { color: var(--text-muted); font-weight: 700; }
+    .empty { color: var(--text-muted); font-size: 13px; padding: 18px 0; text-align: center; }
+  </style>
+  <script src="{{ url_for('static', filename='script.js') }}" defer></script>
+  <link rel="icon" href="{{ brand_favicon_url }}" type="image/png">
+</head>
+<body>
+
+{% set active_nav = 'schematics' %}
+{% include '_sidebar.html' %}
+
+<div class="t-content">
+  <div class="page-title">Schematics</div>
+  <p class="page-sub">Post a <code>.litematic</code> / <code>.schem</code> / <code>.nbt</code> file from the dashboard or with <code>/schematic post</code> and the bot renders an isometric preview and posts it to the configured channel.</p>
+
+  {% if request.args.get('ok') == 'saved' %}<div class="banner-ok">Settings saved.</div>{% endif %}
+  {% if request.args.get('ok') == 'queued' %}<div class="banner-ok">File queued. The bot will render and post it within a few seconds — reload to see it in the gallery below.</div>{% endif %}
+  {% if request.args.get('error') == 'nofile' %}<div class="banner-bad">Pick a file first.</div>{% endif %}
+  {% if request.args.get('error') == 'toobig' %}<div class="banner-bad">That file is bigger than 25 MB.</div>{% endif %}
+
+  <div class="grid2">
+    <div class="t-section">
+      <h2>Settings</h2>
+      <div class="sub">Where schematic posts go and who can post via the slash command. The dashboard upload is gated by Manage Server.</div>
+      <form method="post" action="{{ url_for('extras.schematics_save', guild_id=guild_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="field">
+          <span class="t-label">Schematic channel (where posts go)</span>
+          <select name="channel_id">
+            <option value="">— none —</option>
+            {% for c in channels %}<option value="{{ c.id }}" {{ 'selected' if s.channel_id == c.id }}>#{{ c.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <span class="t-label">Allow role IDs for /schematic (one per line or comma-separated; admins always allowed)</span>
+          <textarea name="allow_role_ids" rows="3" placeholder="1234567890\n9876543210">{{ (s.allow_role_ids or []) | join('\n') }}</textarea>
+        </div>
+        <div class="field">
+          <span class="t-label">Default title (used when the poster doesn't set one)</span>
+          <input type="text" name="default_title" value="{{ s.default_title or '' }}" maxlength="200" placeholder="e.g. This week's build">
+        </div>
+        <button class="btn" type="submit">Save settings</button>
+      </form>
+    </div>
+
+    <div class="t-section">
+      <h2>Upload a schematic</h2>
+      <div class="sub">Renders immediately and posts to the channel set above.</div>
+      <form method="post" action="{{ url_for('extras.schematics_post', guild_id=guild_id) }}" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="channel_id" value="{{ s.channel_id or '' }}">
+        <div class="field">
+          <span class="t-label">File (.litematic / .schem / .nbt, max 25 MB)</span>
+          <input type="file" name="file" accept=".litematic,.schem,.nbt,.schema" required>
+        </div>
+        <div class="field">
+          <span class="t-label">Title (optional)</span>
+          <input type="text" name="title" maxlength="200" placeholder="Defaults to the file name">
+        </div>
+        <div class="field">
+          <span class="t-label">Description (optional, shown under the preview)</span>
+          <textarea name="description" rows="3" maxlength="1000" placeholder="A short note about this build"></textarea>
+        </div>
+        <button class="btn" type="submit">Render &amp; post</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="t-section">
+    <h2>Recent posts</h2>
+    <div class="sub">The last 50 schematics posted in this server.</div>
+    {% if posts %}
+    <table>
+      <thead><tr><th>Title</th><th>File</th><th>Size (X×Y×Z)</th><th>Posted</th><th></th></tr></thead>
+      <tbody>
+        {% for p in posts %}
+        <tr>
+          <td>{{ p.title or '—' }}</td>
+          <td><code>{{ p.filename }}</code></td>
+          <td>{{ p.size_xyz|join("×") if p.size_xyz else '—' }}</td>
+          <td>{% if p.posted_at %}{{ p.posted_at|round(0)|int }} (epoch){% endif %}</td>
+          <td>{% if p.channel_id and p.message_id %}<a href="https://discord.com/channels/{{ guild_id }}/{{ p.channel_id }}/{{ p.message_id }}" target="_blank" rel="noopener">open</a>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty">No schematics posted yet.</div>
+    {% endif %}
+  </div>
+</div>
+{% include '_footer.html' %}
+</body>
+</html>

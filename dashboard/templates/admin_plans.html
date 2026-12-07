@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>{{ brand_name }} · Plans</title>
+  <script src="{{ url_for('static', filename='theme-init.js') }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    .admin-wrap { max-width: 1000px; margin: 0 auto; padding: 40px 24px 64px; }
+    .admin-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+    .admin-top h1 { margin: 0; font-family: var(--font-display); font-size: 30px; color: var(--text-bright); }
+    .admin-top a { color: var(--text-muted); font-size: 13px; font-weight: 600; text-decoration: none; }
+    .admin-top a:hover { color: var(--danger); }
+    .banner { padding: 10px 16px; border-radius: var(--r-sm); font-size: 13px; font-weight: 600; margin-bottom: 18px; }
+    .banner.ok { background: rgba(61,220,132,.12); border: 1px solid rgba(61,220,132,.35); color: var(--ok); }
+    .sec { position: relative; background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 22px 24px; margin-bottom: 24px; }
+    .sec::before { content: ""; position: absolute; left: -1px; top: -1px; width: 8px; height: 8px; background: var(--accent); }
+    .sec h2 { margin: 0 0 4px; font-size: 17px; color: var(--text-bright); }
+    .sec .sub { color: var(--text-muted); font-size: 12.5px; margin-bottom: 16px; }
+    .btn-sm { padding: 8px 14px; font-size: 12.5px; font-weight: 700; border-radius: var(--r-sm); cursor: pointer;
+              font-family: inherit; background: var(--bg-muted); color: var(--text-main); border: 1px solid var(--border-hi); }
+    .tabs { display: flex; gap: 4px; margin-bottom: 24px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+    .tab { padding: 10px 18px; margin-bottom: -1px; font-size: 13.5px; font-weight: 700; color: var(--text-muted);
+           text-decoration: none; border-bottom: 2px solid transparent; }
+    .tab:hover { color: var(--text-bright); text-decoration: none; }
+    .tab.active { color: var(--text-bright); border-bottom-color: var(--accent); }
+    .plan-row { display: grid; grid-template-columns: 1fr 110px 110px 1fr; gap: 10px; align-items: end;
+                background: var(--bg-overlay); border: 1px solid var(--border); border-radius: var(--r-md); padding: 14px 16px; margin-bottom: 12px; }
+    .plan-row label { font-size: 11px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 4px; }
+    .plan-row input, .plan-row select { width: 100%; box-sizing: border-box; }
+    .plan-limits { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+    .plan-limits label { font-size: 11px; color: var(--text-muted); display: flex; gap: 6px; align-items: center; }
+    .empty { color: var(--text-muted); font-size: 13.5px; padding: 26px 0; text-align: center; }
+  </style>
+  <script src="{{ url_for('static', filename='script.js') }}" defer></script>
+  <link rel="icon" href="{{ url_for('static', filename='logo.png') }}" type="image/png">
+</head>
+<body>
+<div class="admin-wrap">
+  <div class="admin-top">
+    <h1>Plans</h1>
+    <a href="{{ url_for('admin.logout') }}">Log out</a>
+  </div>
+
+  {% if request.args.get('ok') == 'saved' %}<div class="banner ok">Plans saved. The public landing page picks them up within 30 seconds.</div>{% endif %}
+
+  <div class="tabs">
+    <a class="tab" href="{{ url_for('admin.admin_page') }}">Main</a>
+    <a class="tab" href="{{ url_for('admin.admin_page', tab='servers') }}">Servers</a>
+    <a class="tab" href="{{ url_for('admin.admin_page', tab='broadcast') }}">Broadcast</a>
+    <a class="tab" href="{{ url_for('admin.admin_page', tab='errors') }}">Errors</a>
+    <a class="tab" href="{{ url_for('admin.admin_page', tab='audit') }}">Audit</a>
+    <a class="tab" href="{{ url_for('admin.admin_page', tab='pickwinner') }}">Pick Winner</a>
+    <a class="tab" href="{{ url_for('admin.admin_page', tab='console') }}">Console</a>
+    <a class="tab" href="{{ url_for('extras.admin_ai_keys_page') }}">AI Keys</a>
+    <a class="tab active" href="{{ url_for('extras.admin_plans_page') }}">Plans</a>
+    <a class="tab" href="{{ url_for('extras.admin_health_page') }}">Health</a>
+  </div>
+
+  <div class="sec">
+    <h2>Plan tiers</h2>
+    <div class="sub">These power the public landing page at <a href="{{ url_for('extras.public_landing') }}" target="_blank">{{ url_for('extras.public_landing', _external=True) }}</a>. The bot owner and worker IDs are always unlimited and have no plan row. Existing signed-in users keep whatever plan they already had; new sign-ups land on the first plan in this list.</div>
+
+    <form method="post" action="{{ url_for('extras.admin_plans_save') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div id="plans">
+        {% for p in plans %}
+        <div class="plan-row">
+          <div>
+            <label>Name</label>
+            <input type="text" name="name[]" value="{{ p.name }}" maxlength="40" required>
+            <div class="plan-limits">
+              <label><input type="checkbox" name="limits_ai_chat[]" value="{{ loop.index0 }}" {{ 'checked' if p.limits.ai_chat }}> AI chat</label>
+              <label><input type="checkbox" name="limits_ai_ws[]" value="{{ loop.index0 }}" {{ 'checked' if p.limits.ai_web_search }}> Web search</label>
+              <label><input type="checkbox" name="limits_market[]" value="{{ loop.index0 }}" {{ 'checked' if p.limits.market }}> Market</label>
+              <label><input type="checkbox" name="limits_builds[]" value="{{ loop.index0 }}" {{ 'checked' if p.limits.builds }}> Builds</label>
+              <label>Guilds <input type="number" name="limits_guilds[]" value="{{ p.limits.guilds }}" min="0" style="width:60px"></label>
+              <label>Tickets/mo <input type="number" name="limits_tpm[]" value="{{ p.limits.tickets_per_month }}" min="0" style="width:80px"></label>
+            </div>
+          </div>
+          <div>
+            <label>Price</label>
+            <input type="number" name="price[]" value="{{ p.price }}" min="0" step="0.01">
+          </div>
+          <div>
+            <label>Interval</label>
+            <select name="interval[]">
+              <option value="month" {{ 'selected' if p.interval == 'month' }}>month</option>
+              <option value="year" {{ 'selected' if p.interval == 'year' }}>year</option>
+              <option value="once" {{ 'selected' if p.interval == 'once' }}>once</option>
+            </select>
+          </div>
+          <div>
+            <label>Tagline / buy URL / highlighted</label>
+            <input type="text" name="tagline[]" value="{{ p.tagline }}" maxlength="120" placeholder="tagline">
+            <input type="url" name="buy_url[]" value="{{ p.buy_url }}" maxlength="300" placeholder="buy URL (optional)" style="margin-top: 4px">
+            <label style="margin-top: 6px"><input type="checkbox" name="highlighted[]" value="{{ loop.index0 }}" {{ 'checked' if p.highlighted }}> Highlighted</label>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      <button class="btn-sm" type="button" onclick="addRow()">+ Add plan</button>
+      <button class="btn-sm" type="submit" style="margin-left: 8px">Save plans</button>
+    </form>
+  </div>
+</div>
+
+<script>
+let rows = document.querySelectorAll('#plans .plan-row').length;
+function addRow() {
+  rows++;
+  const div = document.createElement('div');
+  div.className = 'plan-row';
+  div.innerHTML = `
+    <div>
+      <label>Name</label>
+      <input type="text" name="name[]" maxlength="40" required>
+      <div class="plan-limits">
+        <label><input type="checkbox" name="limits_ai_chat[]" value="${rows-1}"> AI chat</label>
+        <label><input type="checkbox" name="limits_ai_ws[]" value="${rows-1}"> Web search</label>
+        <label><input type="checkbox" name="limits_market[]" value="${rows-1}" checked> Market</label>
+        <label><input type="checkbox" name="limits_builds[]" value="${rows-1}" checked> Builds</label>
+        <label>Guilds <input type="number" name="limits_guilds[]" value="1" min="0" style="width:60px"></label>
+        <label>Tickets/mo <input type="number" name="limits_tpm[]" value="0" min="0" style="width:80px"></label>
+      </div>
+    </div>
+    <div><label>Price</label><input type="number" name="price[]" value="0" min="0" step="0.01"></div>
+    <div><label>Interval</label><select name="interval[]"><option>month</option><option>year</option><option>once</option></select></div>
+    <div><label>Tagline / buy URL / highlighted</label>
+      <input type="text" name="tagline[]" maxlength="120" placeholder="tagline">
+      <input type="url" name="buy_url[]" maxlength="300" placeholder="buy URL (optional)" style="margin-top: 4px">
+      <label style="margin-top: 6px"><input type="checkbox" name="highlighted[]" value="${rows-1}"> Highlighted</label>
+    </div>`;
+  document.getElementById('plans').appendChild(div);
+}
+</script>
+{% include '_footer.html' %}
+</body>
+</html>

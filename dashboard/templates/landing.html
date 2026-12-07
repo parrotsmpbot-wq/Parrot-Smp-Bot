@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ brand_name }} · Free Discord bot</title>
+  <meta name="description" content="{{ brand_name }} — tickets, giveaways, anti-nuke, AI assistant, market middleman, build service, full web dashboard. Completely free.">
+  <meta property="og:title" content="{{ brand_name }} · Free Discord bot">
+  <meta property="og:description" content="Tickets, giveaways, anti-nuke, AI assistant, market middleman, build service. Completely free.">
+  <meta property="og:type" content="website">
+  <script src="{{ url_for('static', filename='theme-init.js') }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    body { background: var(--bg-base); }
+    .lp-wrap { max-width: 920px; margin: 0 auto; padding: 72px 24px 96px; }
+    .lp-eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--accent-text); margin-bottom: 14px; }
+    .lp-title { font-size: clamp(2.6rem, 6vw, 4.4rem); line-height: 1; font-weight: 800; color: var(--text-bright); margin-bottom: 18px; letter-spacing: -.02em; }
+    .lp-title span { color: var(--accent-text); }
+    .lp-lead { font-size: 1.15rem; color: var(--text-main); max-width: 60ch; line-height: 1.6; margin-bottom: 30px; }
+    .free-card { background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 32px 28px; margin-bottom: 36px; position: relative; }
+    .free-card::before { content: ""; position: absolute; left: -1px; top: -1px; width: 8px; height: 8px; background: var(--accent); }
+    .free-card .price { font-family: var(--font-mono); font-size: 44px; font-weight: 800; color: var(--text-bright); margin-bottom: 6px; }
+    .free-card .price small { font-size: 14px; color: var(--text-muted); font-weight: 400; }
+    .free-card .sub { color: var(--text-muted); font-size: 13.5px; margin-bottom: 22px; }
+    .free-card ul { list-style: none; padding: 0; margin: 0 0 24px; font-size: 14px; line-height: 1.85; color: var(--text-main); columns: 2; }
+    @media (max-width: 640px) { .free-card ul { columns: 1; } }
+    .free-card ul li::before { content: "✓"; color: var(--ok); font-weight: 700; margin-right: 8px; }
+    .free-card .cta { display: inline-block; padding: 12px 22px; border-radius: var(--r-sm); font-weight: 700; text-decoration: none; font-size: 14px; background: var(--accent); color: white; }
+    .free-card .cta.ghost { background: var(--bg-muted); color: var(--text-main); border: 1px solid var(--border-hi); margin-left: 10px; }
+    .lp-foot { margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: 12.5px; display: flex; gap: 16px; flex-wrap: wrap; justify-content: space-between; align-items: center; }
+    .status-dot { display: inline-flex; align-items: center; gap: 8px; }
+    .status-dot i { width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); }
+    .status-dot.green i { background: var(--ok); }
+    .status-dot.amber i { background: var(--warn); }
+    .status-dot.red   i { background: var(--danger); }
+  </style>
+  <link rel="icon" href="{{ brand_favicon_url }}" type="image/png">
+</head>
+<body>
+<div class="lp-wrap">
+  <div class="lp-eyebrow">{{ brand_name }}</div>
+  <div class="lp-title">One bot, your whole community. <span>Completely free.</span></div>
+  <p class="lp-lead">Tickets, giveaways, anti-nuke, AI assistant that can run any command for you, market middleman, build service, leveling and a full web dashboard. No tiers, no limits, no paywall — everything, for every server, free.</p>
+
+  <div class="free-card">
+    <div class="price">$0<small> &nbsp; forever</small></div>
+    <div class="sub">No paid plans. No feature gates. The bot owner and every server get the full feature set.</div>
+    <ul>
+      <li>Tickets &amp; transcripts</li>
+      <li>Giveaways + 5 mini-games</li>
+      <li>Anti-nuke &amp; anti-raid</li>
+      <li>Auto-mod</li>
+      <li>AI chat assistant</li>
+      <li>Web search (Tavily key)</li>
+      <li>Market middleman</li>
+      <li>Build service</li>
+      <li>Leveling &amp; rank cards</li>
+      <li>Vouches &amp; scam reports</li>
+      <li>Applications</li>
+      <li>LoA &amp; staff strikes</li>
+      <li>Spawner panel</li>
+      <li>Trigger embeds</li>
+      <li>Status roles</li>
+      <li>Partner counter</li>
+      <li>Welcome images</li>
+      <li>Full web dashboard</li>
+    </ul>
+    <a class="cta" href="{{ url_for('dashboard.login') }}">Sign in with Discord</a>
+    {% if site.support_url %}<a class="cta ghost" href="{{ site.support_url }}" target="_blank" rel="noopener">Support server</a>{% endif %}
+  </div>
+
+  <div class="lp-foot">
+    <div>
+      {% if site.support_url %}<a href="{{ site.support_url }}" target="_blank" rel="noopener" style="color: var(--text-muted)">Support</a> · {% endif %}
+      <a href="{{ url_for('dashboard.privacy') }}" target="_blank" rel="noopener" style="color: var(--text-muted)">Privacy</a> ·
+      <a href="{{ url_for('dashboard.terms') }}" target="_blank" rel="noopener" style="color: var(--text-muted)">Terms</a>
+    </div>
+    <div class="status-dot" id="status-dot">
+      <i></i><span>checking status…</span>
+    </div>
+  </div>
+</div>
+<script>
+(async () => {
+  try {
+    const r = await fetch('{{ url_for("extras.public_status") }}', {cache: 'no-store'});
+    const j = await r.json();
+    const dot = document.getElementById('status-dot');
+    dot.className = 'status-dot ' + (j.status || 'red');
+    dot.querySelector('span').textContent = j.status === 'green' ? 'all systems operational'
+      : j.status === 'amber' ? 'degraded' : 'issues detected';
+  } catch (e) {
+    const dot = document.getElementById('status-dot');
+    dot.className = 'status-dot red';
+    dot.querySelector('span').textContent = 'status unknown';
+  }
+})();
+</script>
+</body>
+</html>

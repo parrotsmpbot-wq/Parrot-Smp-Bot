@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ brand_name }} · Market</title>
+  <script src="{{ url_for('static', filename='theme-init.js') }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    .t-content { flex:1; overflow-y:auto; padding:36px 44px; background:var(--bg-base); }
+    .page-title { font-size:24px; font-weight:800; letter-spacing:-0.03em; color:var(--text-bright); margin-bottom:4px; }
+    .page-sub   { color:var(--text-muted); font-size:13px; margin-bottom:32px; }
+    .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:24px; margin-bottom:32px; }
+    @media(max-width:960px){ .grid2{ grid-template-columns:1fr; } }
+    .t-section { background:var(--bg-surface); border:1px solid var(--border); border-radius:var(--r-lg); padding:24px 26px; }
+    .t-section h2 { font-size:15px; font-weight:700; color:var(--text-bright); margin: 0 0 4px; }
+    .t-section .sub { color: var(--text-muted); font-size: 12.5px; margin-bottom: 16px; }
+    .t-label { display:block; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.07em; color:var(--text-muted); margin-bottom:6px; }
+    .field { margin-bottom: 14px; }
+    .field input, .field select, .field textarea { width: 100%; box-sizing: border-box; }
+    .cb { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; margin-bottom: 14px; }
+    .btn { padding: 8px 16px; font-size: 13px; font-weight: 700; border-radius: var(--r-sm); cursor: pointer;
+           background: var(--accent); color: white; border: none; font-family: inherit; }
+    .banner-ok { background: rgba(61,220,132,.12); border:1px solid rgba(61,220,132,.35); color: var(--ok);
+                 padding: 10px 16px; border-radius: var(--r-sm); font-size: 13px; margin-bottom: 16px; }
+  </style>
+  <script src="{{ url_for('static', filename='script.js') }}" defer></script>
+  <link rel="icon" href="{{ brand_favicon_url }}" type="image/png">
+</head>
+<body>
+
+{% set active_nav = 'market' %}
+{% include '_sidebar.html' %}
+
+<div class="t-content">
+  <div class="page-title">Market</div>
+  <p class="page-sub">Middleman marketplace. Sellers list items with <code>/market sell</code>; buyers press <b>Buy now</b> and get a private deal ticket; a middleman presses <b>Pay seller</b> once both sides have paid/delivered. Payout is price minus the fee below.</p>
+
+  {% if request.args.get('ok') == 'saved' %}<div class="banner-ok">Market settings saved.</div>{% endif %}
+
+  <form method="post" action="{{ url_for('extras.market_save', guild_id=guild_id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="grid2">
+      <div class="t-section">
+        <h2>Channels &amp; roles</h2>
+        <div class="sub">Where listings are posted, where deal tickets are created, and which roles can act as middleman / force staff.</div>
+
+        <label class="cb"><input type="checkbox" name="enabled" value="1" {{ 'checked' if s.enabled }}> Market is <b>{{ 'ON' if s.enabled else 'OFF' }}</b></label>
+
+        <div class="field">
+          <span class="t-label">Listing channel (where the /market sell panel appears)</span>
+          <select name="listing_channel_id">
+            <option value="">— none —</option>
+            {% for c in channels %}<option value="{{ c.id }}" {{ 'selected' if s.listing_channel_id == c.id }}>#{{ c.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <span class="t-label">Deal ticket category (where private deal channels are created)</span>
+          <select name="deal_category_id">
+            <option value="">— none —</option>
+            {% for c in channels %}<option value="{{ c.id }}" {{ 'selected' if s.deal_category_id == c.id }}>#{{ c.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <span class="t-label">Deal log channel (closed deals are logged here)</span>
+          <select name="deal_log_channel_id">
+            <option value="">— none —</option>
+            {% for c in channels %}<option value="{{ c.id }}" {{ 'selected' if s.deal_log_channel_id == c.id }}>#{{ c.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <span class="t-label">Middleman role</span>
+          <select name="middleman_role_id">
+            <option value="">— none —</option>
+            {% for r in roles %}<option value="{{ r.id }}" {{ 'selected' if s.middleman_role_id == r.id }}>@{{ r.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <span class="t-label">Force staff role IDs (one per line or comma-separated)</span>
+          <textarea name="force_role_ids" rows="3" placeholder="1234567890\n9876543210">{{ (s.force_role_ids or []) | join('\n') }}</textarea>
+        </div>
+      </div>
+
+      <div class="t-section">
+        <h2>Safety &amp; fees</h2>
+        <div class="sub">Caps, expiry, cooldown, vouches required to sell, and the fee taken from the seller's payout.</div>
+
+        <label class="cb"><input type="checkbox" name="approval_required" value="1" {{ 'checked' if s.approval_required }}> A middleman must approve each new listing before it appears</label>
+
+        <div class="field">
+          <span class="t-label">Listing cap (max open listings in this server)</span>
+          <input type="number" name="listing_cap" value="{{ s.listing_cap }}" min="1" max="200">
+        </div>
+        <div class="field">
+          <span class="t-label">Listing expiry (hours, then auto-removed)</span>
+          <input type="number" name="expiry_hours" value="{{ s.expiry_hours }}" min="1" max="720">
+        </div>
+        <div class="field">
+          <span class="t-label">Per-seller cooldown (seconds between listings)</span>
+          <input type="number" name="cooldown_seconds" value="{{ s.cooldown_seconds }}" min="0" max="86400">
+        </div>
+        <div class="field">
+          <span class="t-label">Vouches needed to sell (0 = no requirement)</span>
+          <input type="number" name="vouches_needed_to_sell" value="{{ s.vouches_needed_to_sell }}" min="0" max="100">
+        </div>
+        <div class="field">
+          <span class="t-label">Min price (in raw units, 0 = no minimum)</span>
+          <input type="number" name="min_price" value="{{ s.min_price }}" min="0">
+        </div>
+        <div class="field">
+          <span class="t-label">Max price (in raw units)</span>
+          <input type="number" name="max_price" value="{{ s.max_price }}" min="0">
+        </div>
+        <div class="field">
+          <span class="t-label">Deal timeout (minutes; deal auto-cancels after)</span>
+          <input type="number" name="deal_timeout_minutes" value="{{ s.deal_timeout_minutes }}" min="5" max="1440">
+        </div>
+        <div class="field">
+          <span class="t-label">Middleman fee % (taken from the seller's payout)</span>
+          <input type="number" name="fee_pct" value="{{ s.fee_pct }}" min="0" max="100" step="0.5">
+        </div>
+        <div class="field">
+          <span class="t-label">Pay tax % (the fraction of the fee the middleman account eats; usually 0)</span>
+          <input type="number" name="pay_tax_pct" value="{{ s.pay_tax_pct }}" min="0" max="100" step="0.5">
+        </div>
+      </div>
+    </div>
+
+    <button class="btn" type="submit">Save market settings</button>
+  </form>
+</div>
+{% include '_footer.html' %}
+</body>
+</html>

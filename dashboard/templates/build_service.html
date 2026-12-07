@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>{{ brand_name }} · Build Service</title>
+  <script src="{{ url_for('static', filename='theme-init.js') }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    .t-content { flex:1; min-width:0; overflow-y:auto; padding:0 24px; background:var(--bg-base); }
+    .bs-grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+    @media(max-width:1000px){ .bs-grid{ grid-template-columns:1fr; } }
+    .bs-card { background:var(--bg-surface); border:1px solid var(--border); border-radius:var(--r-lg); padding:20px 22px; margin-bottom:20px; }
+    .bs-card h2 { font-size:15px; font-weight:700; color:var(--text-bright); margin-bottom:12px; }
+    .bs-label { display:block; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--text-muted); margin:12px 0 5px; }
+    .bs-table { width:100%; border-collapse:collapse; font-size:13px; }
+    .bs-table th { text-align:left; font-size:11px; text-transform:uppercase; color:var(--text-muted); padding:0 8px 6px 0; }
+    .bs-table td { padding:8px 8px 8px 0; border-top:1px solid var(--border); color:var(--text-bright); }
+    .bs-note { font-size:12px; color:var(--text-muted); line-height:1.6; }
+    .bs-note code { background:var(--bg-overlay); padding:1px 5px; border-radius:3px; }
+    select[multiple] { min-height:90px; }
+  </style>
+  <script src="{{ url_for('static', filename='script.js') }}" defer></script>
+  <link rel="icon" href="{{ brand_favicon_url }}" type="image/png">
+</head>
+<body>
+  {% set active_nav = 'build_service' %}
+  {% include '_sidebar.html' %}
+  <div class="t-content"><div class="container">
+    {% if saved %}<div class="embed success"><strong>Saved.</strong></div>{% endif %}
+    {% if error == 'upload_too_big' %}<div class="embed"><strong>That build file is too big (max 25 MB).</strong></div>{% endif %}
+
+    <div class="embed">
+      <h2>Build Service</h2>
+      <p class="bs-note">Service settings only. Command permissions, enable/disable and per-command prefixes live on the <a href="{{ url_for('dashboard.permissions_page', guild_id=guild_id) }}">Commands page</a>.
+      Payments are detected with the existing in-game worker: the bot follows the receiver and reads the payment line - no public API, no balance checks.</p>
+    </div>
+
+    <div class="bs-grid">
+      <div class="bs-card">
+        <h2>Settings</h2>
+        <form method="POST">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="section" value="settings">
+
+          <label class="bs-label">Panel channel (where /bm panel posts)</label>
+          <select name="panel_channel_id">
+            <option value="">— none —</option>
+            {% for c in channels %}<option value="{{ c.id }}" {% if cfg.panel_channel_id|string == c.id|string %}selected{% endif %}>#{{ c.name }}</option>{% endfor %}
+          </select>
+
+          <label class="bs-label">Panel title (defaults to "🧱 Build Service")</label>
+          <input type="text" name="panel_title" maxlength="200"
+                 value="{{ cfg.panel_title or '' }}" placeholder="🧱 Build Service">
+
+          <label class="bs-label">Panel image URL (optional banner image shown at the bottom of the embed)</label>
+          <input type="url" name="panel_image_url" maxlength="400"
+                 value="{{ cfg.panel_image_url or '' }}" placeholder="https://cdn.example.com/panel.png">
+
+          <label class="bs-label">Panel footer text (defaults to "Builds are paid in-game; the bot confirms the payment automatically.")</label>
+          <input type="text" name="panel_footer" maxlength="300"
+                 value="{{ cfg.panel_footer or '' }}" placeholder="Builds are paid in-game; the bot confirms the payment automatically.">
+
+          <label class="bs-label">Ticket category</label>
+          <select name="ticket_category_id">
+            <option value="">— none —</option>
+            {% for c in categories %}<option value="{{ c.id }}" {% if cfg.ticket_category_id|string == c.id|string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+          </select>
+
+          <label class="bs-label">Overflow categories (when the main one fills up)</label>
+          <select name="overflow_category_ids" multiple>
+            {% for c in categories %}<option value="{{ c.id }}" {% if c.id|string in (cfg.overflow_category_ids or []) %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+          </select>
+
+          <label class="bs-label">Ping roles (new tickets)</label>
+          <select name="ping_role_ids" multiple>
+            {% for r in roles %}<option value="{{ r.id }}" {% if r.id|string in (cfg.ping_role_ids or []) %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
+          </select>
+
+          <label class="bs-label">Builder / allow roles</label>
+          <select name="allow_role_ids" multiple>
+            {% for r in roles %}<option value="{{ r.id }}" {% if r.id|string in (cfg.allow_role_ids or []) %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
+          </select>
+
+          <label class="bs-label">Build Manager role (can run /bm)</label>
+          <select name="manager_role_id">
+            <option value="">— admins + allow roles —</option>
+            {% for r in roles %}<option value="{{ r.id }}" {% if cfg.manager_role_id|string == r.id|string %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
+          </select>
+
+          <label class="bs-label">Log channel (closed tickets)</label>
+          <select name="log_channel_id">
+            <option value="">— none —</option>
+            {% for c in channels %}<option value="{{ c.id }}" {% if cfg.log_channel_id|string == c.id|string %}selected{% endif %}>#{{ c.name }}</option>{% endfor %}
+          </select>
+
+          <label class="bs-label">Transcript channel (where build ticket transcripts go)</label>
+          <select name="transcript_channel_id">
+            <option value="">— none (no transcripts saved) —</option>
+            {% for c in channels %}<option value="{{ c.id }}" {% if cfg.transcript_channel_id|string == c.id|string %}selected{% endif %}>#{{ c.name }}</option>{% endfor %}
+          </select>
+
+          <label class="bs-label">Receiver IGN (the account customers pay)</label>
+          <input type="text" name="receiver_ign" maxlength="16" value="{{ cfg.receiver_ign or '' }}" placeholder="e.g. PixelBuilds">
+
+          <label class="bs-label">Server fee % (taken from the builder payout)</label>
+          <input type="number" name="fee_percent" min="0" max="100" value="{{ cfg.fee_percent or 0 }}">
+
+          <label class="bs-label">Price per block (for digout quotes)</label>
+          <input type="number" step="0.01" name="price_per_block" value="{{ cfg.price_per_block or 0 }}">
+
+          <label class="bs-label" style="display:flex;align-items:center;gap:8px;">
+            <input type="checkbox" name="verification" {% if cfg.get('verification', True) %}checked{% endif %}> Verify payments in-game automatically
+          </label>
+          <p class="bs-note">When off, staff confirm payments with <code>/bm force pay</code> (logged).</p>
+
+          <div style="margin-top:16px;"><button type="submit">Save Settings</button></div>
+        </form>
+      </div>
+
+      <div class="bs-card">
+        <h2>Builds &amp; prices</h2>
+        {% if builds %}
+        <table class="bs-table">
+          <tr><th>Build</th><th>Price</th><th>File</th><th>Active</th><th></th></tr>
+          {% for b in builds %}
+          <tr>
+            <td>{{ b.name }}</td>
+            <td>{{ '{:,}'.format(b.price or 0) }}</td>
+            <td>{% if b.file_id %}<a href="{{ url_for('dashboard.build_service_page', guild_id=guild_id) }}#b{{ b._id }}">uploaded</a>{% else %}—{% endif %}</td>
+            <td>{{ 'yes' if b.get('active', True) else 'no' }}</td>
+            <td>
+              <form method="POST" style="margin:0;" onsubmit="return confirm('Delete this build from the panel?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="section" value="delete_build">
+                <input type="hidden" name="build_id" value="{{ b._id }}">
+                <button type="submit" class="btn-xs btn-xs-danger">Delete</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </table>
+        {% else %}<p class="bs-note">No builds yet. Add the first one below.</p>{% endif %}
+
+        <form method="POST" enctype="multipart/form-data" style="margin-top:16px;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="section" value="build">
+          <label class="bs-label">Name</label>
+          <input type="text" name="name" maxlength="100" placeholder="e.g. Starter Base" required>
+          <label class="bs-label">Price</label>
+          <input type="text" name="price" placeholder="250k or 1500000" required>
+          <label class="bs-label">Description</label>
+          <textarea name="description" maxlength="1000" rows="3"></textarea>
+          <label class="bs-label">Build file (.litematic / .schem / .nbt, optional)</label>
+          <input type="file" name="build_file" accept=".litematic,.schem,.nbt">
+          <label class="bs-label" style="display:flex;align-items:center;gap:8px;">
+            <input type="checkbox" name="active" checked> Show on the panel
+          </label>
+          <div style="margin-top:14px;"><button type="submit">Add Build</button></div>
+        </form>
+      </div>
+    </div>
+
+    <div class="bs-grid">
+      <div class="bs-card">
+        <h2>Recent tickets</h2>
+        {% if tickets %}
+        <table class="bs-table">
+          <tr><th>Ticket</th><th>Build</th><th>Status</th><th>Payment</th><th>Builder</th></tr>
+          {% for t in tickets %}
+          <tr>
+            <td><a href="https://discord.com/channels/{{ guild_id }}/{{ t._id }}" target="_blank" rel="noopener">#{{ t._id }}</a></td>
+            <td>{{ t.build_name or 'custom' }}</td>
+            <td>{{ t.status }}</td>
+            <td>{{ t.payment_status }}</td>
+            <td>{% if t.builder_id %}{{ t.builder_name or t.builder_id }}{% else %}—{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </table>
+        {% else %}<p class="bs-note">No build tickets yet.</p>{% endif %}
+      </div>
+    </div>
+
+    <div class="bs-card">
+      <h2>Payment log (newest first)</h2>
+      {% if pay_log %}
+      <table class="bs-table">
+        <tr><th>When</th><th>Ticket</th><th>Kind</th><th>Line</th></tr>
+        {% for row in pay_log %}
+        <tr>
+          <td>{{ row.at.strftime('%Y-%m-%d %H:%M') if row.at else '' }}</td>
+          <td>{{ row.ticket_id or '—' }}</td>
+          <td>{{ row.kind }}</td>
+          <td>{{ row.line }}</td>
+        </tr>
+        {% endfor %}
+      </table>
+      {% else %}<p class="bs-note">Nothing logged yet. Every detected payment, force action, price change and payout is recorded here.</p>{% endif %}
+    </div>
+  </div></div>
+</body>
+</html>
