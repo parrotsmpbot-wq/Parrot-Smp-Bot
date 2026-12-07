@@ -60,6 +60,15 @@ MODAL_NOTE = ("This command opens a pop-up form, which can't be filled from chat
               "The person needs to run it themselves as a slash command.")
 
 
+class _StubCallback:
+    """What interaction.response.send_message / defer return in discord.py 2.5+.
+    Context.send reads `.resource` from it; None makes it fall back to
+    interaction.original_response(), which we also stub."""
+    resource = None
+    message_id = None
+    type = None
+
+
 class _ConsoleResponse:
     def __init__(self, sink: list):
         self._sink = sink
@@ -71,19 +80,23 @@ class _ConsoleResponse:
 
     async def defer(self, *args, **kwargs):
         self._done = True
+        return _StubCallback()
 
     async def send_message(self, content=None, *, embed=None, embeds=None, **kwargs):
         self._done = True
         _record_reply(self._sink, content, embed, embeds)
+        return _StubCallback()
 
     async def edit_message(self, content=None, *, embed=None, embeds=None, **kwargs):
         self._done = True
         _record_reply(self._sink, content, embed, embeds)
+        return _StubCallback()
 
     async def send_modal(self, modal=None, *args, **kwargs):
         self._done = True
         self.needs_form = True
         self._sink.append(MODAL_NOTE)
+        return _StubCallback()
 
 
 class _ConsoleFollowup:
