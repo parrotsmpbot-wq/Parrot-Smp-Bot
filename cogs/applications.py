@@ -44,6 +44,7 @@ from utils import review_queue_core as rq
 from utils import panel_style, panel_box
 
 from utils.log import get_logger
+from utils.hierarchy import is_guild_owner
 logger = get_logger(__name__)
 MAX_APPS_PER_PANEL = 5          # buttons (Discord: 5 per row)
 MAX_APPS_DROPDOWN = 25          # a dropdown menu holds 25 options
@@ -74,7 +75,7 @@ def _member_can_decide(member: discord.Member, app: dict) -> bool:
     app['decision_role_ids']. If that list is empty, only Admins can decide."""
     if not isinstance(member, discord.Member):
         return False
-    if member.guild_permissions.administrator:
+    if is_guild_owner(member):
         return True
     role_ids = {str(r) for r in (app.get("decision_role_ids") or [])}
     if not role_ids:

@@ -39,6 +39,7 @@ from utils import pay_watch as pw
 from utils import pay_log as pl
 from utils import build_core as bc
 from utils.log import get_logger
+from utils.hierarchy import is_guild_owner
 
 logger = get_logger(__name__)
 
@@ -401,7 +402,7 @@ class Builds(commands.Cog):
         allow = [str(r) for r in (settings.get("allow_role_ids") or [])]
         member_roles = {str(r.id) for r in getattr(ctx.author, "roles", [])}
         return bool(member_roles & set(allow)) or (bool(role_id) and role_id in member_roles) \
-            or getattr(ctx.author.guild_permissions, "administrator", False)
+            or is_guild_owner(ctx.author)
 
     # ══════════════════════════════════════════════════════════════════════════
     # BUILDER

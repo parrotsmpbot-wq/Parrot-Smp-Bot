@@ -33,6 +33,7 @@ from utils import staff_automation_core as core
 from utils.embeds import base_embed, error_embed
 
 from utils.log import get_logger
+from utils.hierarchy import has_explicit_perm
 logger = get_logger(__name__)
 
 POST_NOW_TASK = "staff_report_now"
@@ -95,8 +96,7 @@ class ReviewButton(
         return cls(match["kind"], match["id"], match["act"])
 
     async def callback(self, interaction: discord.Interaction):
-        perms = interaction.user.guild_permissions
-        if not (perms.administrator or perms.manage_roles):
+        if not has_explicit_perm(interaction.user, "manage_roles"):
             return await interaction.response.send_message(
                 embed=error_embed("You need the Manage Roles permission to use these buttons."),
                 ephemeral=True)

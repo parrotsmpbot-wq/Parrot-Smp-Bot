@@ -33,6 +33,7 @@ from utils.embeds import base_embed, error_embed, success_embed
 from utils.litematic import LitematicError, is_schematic_name
 from utils.log import get_logger
 from cogs.render import load_schematic, get_png, card as render_card, COLOR
+from utils.hierarchy import is_guild_owner
 
 logger = get_logger(__name__)
 
@@ -195,8 +196,8 @@ class Schematics(commands.Cog):
         if file.size and file.size > MAX_FILE_BYTES:
             await ctx.send(embed=error_embed("That file is too big (max 25 MB)."), ephemeral=True)
             return
-        # Allow role check (admins always)
-        if not ctx.author.guild_permissions.administrator:
+        # Allow role check (only the server owner always)
+        if not is_guild_owner(ctx.author):
             allow = {str(r) for r in (settings.get("allow_role_ids") or [])}
             if not allow or not ({str(r.id) for r in ctx.author.roles} & allow):
                 await ctx.send(embed=error_embed("You don't have the role to post schematics."), ephemeral=True)

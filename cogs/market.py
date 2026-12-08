@@ -38,6 +38,7 @@ from database.mongo import get_db
 from utils.permissions import command_check
 from utils.embeds import base_embed, error_embed, success_embed, info_embed
 from utils.log import get_logger
+from utils.hierarchy import is_guild_owner
 
 logger = get_logger(__name__)
 
@@ -100,7 +101,7 @@ async def update_market_settings(guild_id: int, **kwargs) -> None:
 
 
 def _is_middleman(member, settings: dict) -> bool:
-    if member.guild_permissions.administrator:
+    if is_guild_owner(member):
         return True
     role_id = settings.get("middleman_role_id")
     if role_id and any(str(r.id) == str(role_id) for r in member.roles):
@@ -109,7 +110,7 @@ def _is_middleman(member, settings: dict) -> bool:
 
 
 def _is_force(member, settings: dict) -> bool:
-    if member.guild_permissions.administrator:
+    if is_guild_owner(member):
         return True
     role_ids = {str(r.id) for r in member.roles}
     return any(str(rid) in role_ids for rid in (settings.get("force_role_ids") or []))

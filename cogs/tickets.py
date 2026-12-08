@@ -44,6 +44,8 @@ from config import constants
 from config.settings import dashboard_base_url
 
 from utils.log import get_logger
+from utils.hierarchy import is_guild_owner
+from utils.hierarchy import outranks_member, outranks_role, ABOVE_YOU_MEMBER, ABOVE_YOU_ROLE, role_is_dangerous, is_guild_owner
 logger = get_logger(__name__)
 
 
@@ -96,9 +98,9 @@ async def _is_ticket_staff(guild: discord.Guild, member: discord.Member,
                            ticket_doc: dict) -> bool:
     """The one rule for every button inside a ticket (Close, Claim, Unclaim, Change
     Amount) on every ticket type (normal, claim, spawner, application, giveaway):
-    administrators, or someone holding one of the ticket's allowed roles.
+    the server owner, or someone holding one of the ticket's allowed roles.
     Nobody else - not even the person who opened the ticket."""
-    if member.guild_permissions.administrator:
+    if is_guild_owner(member):
         return True
     allowed = await _allowed_role_ids(guild, ticket_doc)
     return bool(allowed & {str(r.id) for r in member.roles})
@@ -112,7 +114,7 @@ async def _can_close_ticket(guild: discord.Guild, member: discord.Member,
 async def _can_claim_ticket(guild: discord.Guild, member: discord.Member,
                             ticket_doc: dict) -> bool:
     """Same staff rule, but a non-admin can't claim a ticket they opened themselves."""
-    if member.guild_permissions.administrator:
+    if is_guild_owner(member):
         return True
     if str(member.id) == str(ticket_doc.get("opener_id")):
         return False
@@ -1466,7 +1468,7 @@ class UnclaimTicketButton(discord.ui.Button):
             return await interaction.response.send_message(
                 embed=error_embed("Nobody has claimed this ticket, so there's nothing to unclaim."),
                 ephemeral=True)
-        is_admin = interaction.user.guild_permissions.administrator
+        is_admin = is_guild_owner(interaction.user)
         if str(claimer) != str(interaction.user.id) and not is_admin:
             return await interaction.response.send_message(
                 embed=error_embed(f"Only <@{claimer}> can unclaim this ticket."),
@@ -1527,7 +1529,7 @@ class MoveApprovalView(discord.ui.View):
     @discord.ui.button(label="Move Ticket", style=discord.ButtonStyle.success, emoji="🔁")
     async def move_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
         if interaction.user.id != self.opener.id and \
-           not interaction.user.guild_permissions.administrator:
+           not is_guild_owner(interaction.user):
             return await interaction.response.send_message(
                 embed=error_embed("Only the ticket creator can confirm the move."),
                 ephemeral=True,
@@ -1549,7 +1551,7 @@ class MoveApprovalView(discord.ui.View):
     @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
     async def cancel_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
         if interaction.user.id != self.opener.id and \
-           not interaction.user.guild_permissions.administrator:
+           not is_guild_owner(interaction.user):
             return await interaction.response.send_message(
                 embed=error_embed("Only the ticket creator can cancel the move."),
                 ephemeral=True,
@@ -2251,12 +2253,10 @@ class Tickets(commands.Cog):
             allowed_mentions=discord.AllowedMentions(users=True),
         )
 
-    @ticket.command(name="unclaim", description="Force-unclaim this ticket (admins only)")
+    @ticket.command(name="unclaim", description="Force-unclaim this ticket")
     @command_check()
     async def ticket_unclaim(self, ctx: commands.Context):
-        if not ctx.author.guild_permissions.administrator:
-            return await ctx.send(embed=error_embed("Only administrators can use this."),
-                                  ephemeral=True)
+        # (gated by Command Permissions through @command_check - no Administrator bypass)
         ticket_doc = await self._get_ticket_or_fail(ctx)
         if not ticket_doc:
             return
@@ -2374,6 +2374,8 @@ class Tickets(commands.Cog):
         if isinstance(member_or_role, discord.Role) and member_or_role.is_default():
             return await ctx.send(embed=error_embed(
                 "You can't add @everyone to a ticket."), ephemeral=True)
+        if isinstance(member_or_role, discord.Role) and not outranks_role(ctx.author, member_or_role):
+            return await ctx.send(embed=error_embed(ABOVE_YOU_ROLE), ephemeral=True)
         channel = await tcont.resolve(ctx.guild, ctx.channel)
         if tcont.is_thread(channel):
             if isinstance(member_or_role, discord.Role):

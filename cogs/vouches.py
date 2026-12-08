@@ -54,6 +54,8 @@ from utils import review_queue_core as rq
 from config import constants
 
 from utils.log import get_logger
+from utils.hierarchy import is_guild_owner
+from utils.hierarchy import outranks_member, outranks_role, ABOVE_YOU_MEMBER, ABOVE_YOU_ROLE, role_is_dangerous, is_guild_owner
 logger = get_logger(__name__)
 
 
@@ -191,7 +193,7 @@ def _member_can_decide(member: discord.Member, cfg: dict) -> bool:
     If no staff role is configured, only Admins can decide."""
     if not isinstance(member, discord.Member):
         return False
-    if member.guild_permissions.administrator:
+    if is_guild_owner(member):
         return True
 
     staff_role_id = cfg.get("report_staff_role_id")
@@ -845,6 +847,9 @@ class Vouches(commands.Cog):
     @vouches_scammer.command(name="add", description="Mark a user as a global scammer")
     @command_check()
     async def vouches_scammer_add(self, ctx: commands.Context, user: discord.User):
+        _target = ctx.guild.get_member(user.id)
+        if _target is not None and not outranks_member(ctx.author, _target):
+            return await ctx.send(embed=error_embed(ABOVE_YOU_MEMBER))
         await models.add_scammer(
             user.id,
             source="manual",
@@ -880,6 +885,9 @@ class Vouches(commands.Cog):
     @vouches_scammer.command(name="remove", description="Clear a user's global scammer status")
     @command_check()
     async def vouches_scammer_remove(self, ctx: commands.Context, user: discord.User):
+        _target = ctx.guild.get_member(user.id)
+        if _target is not None and not outranks_member(ctx.author, _target):
+            return await ctx.send(embed=error_embed(ABOVE_YOU_MEMBER))
         await models.remove_scammer(
             user.id,
             source="manual",

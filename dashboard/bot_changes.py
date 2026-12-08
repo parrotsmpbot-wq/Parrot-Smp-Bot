@@ -17,6 +17,25 @@ Entry fields:
 CHANGES = [
     {
         "date": "2026-12-07",
+        "title": "Security: no Administrator bypass, and role hierarchy for staff",
+        "tags": ["Security", "Commands", "Admin"],
+        "summary": "Discord's Administrator permission no longer skips the bot's checks, and nobody can act on or hand out anything above their own rank.",
+        "details": [
+            "Only the server owner bypasses Command Permissions. Admins now need a role set on the Command Permissions page like everyone else.",
+            "Same for the bot's other staff checks (tickets, market, applications, vouches, LOA, builds, schematics, trigger embeds, partners and more).",
+            "Anti-nuke no longer exempts administrators. The owner and the whitelist still are exempt.",
+            "/role add and remove, /role add all and remove all, /temprole, /promote and /demote can't use a role at or above your own top role.",
+            "/mute, /unmute, /ban, /tempban, /softban, /kick, /quarantine, /unquarantine and /nick can't be used on someone at or above your own top role.",
+            "Scammer add/remove and /ticket add (for roles) follow the same rule.",
+            "Role panels refuse roles with powerful permissions (Administrator, Manage Server, Manage Roles and so on).",
+            "The /xp admin commands, taskbook reset/sponsored, and /ticket unclaim are now controlled only by Command Permissions.",
+            "The AI follows the same rules, since it runs commands as the person talking to it.",
+        ],
+        "files": ["utils/hierarchy.py", "utils/permissions.py", "cogs/anti_nuke.py", "cogs/moderation.py",
+                  "cogs/utilities.py", "cogs/changes.py", "cogs/role_panels.py", "cogs/tickets.py"],
+    },
+    {
+        "date": "2026-12-07",
         "title": "Fix: AI could not finish commands like /mute",
         "tags": ["Fix", "Commands"],
         "summary": "Commands run by the AI crashed after doing their job ('NoneType' has no attribute 'resource'). They now finish and reply normally.",

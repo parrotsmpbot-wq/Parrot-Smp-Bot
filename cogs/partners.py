@@ -19,6 +19,7 @@ from utils.permissions import command_check
 from utils.embeds import error_embed, info_embed
 from utils import partner_counter as pc
 from utils.log import get_logger
+from utils.hierarchy import is_guild_owner, has_explicit_perm
 
 logger = get_logger(__name__)
 
@@ -86,8 +87,9 @@ class Partners(commands.Cog):
         settings = await db["partner_settings"].find_one({"_id": gid}) or {}
         if not isinstance(ctx.author, discord.Member):
             return
-        p = ctx.author.guild_permissions
-        if not pc.may_use_command(settings, [r.id for r in ctx.author.roles], p.administrator, p.manage_guild):
+        if not pc.may_use_command(settings, [r.id for r in ctx.author.roles], False,
+                                  has_explicit_perm(ctx.author, "manage_guild"),
+                                  bypass=is_guild_owner(ctx.author)):
             await ctx.send(embed=error_embed(
                 "Only admins, Manage Server members or the picked role can use this."))
             return

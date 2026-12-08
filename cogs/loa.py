@@ -38,6 +38,7 @@ from utils.loa_core import (
 from utils.permissions import command_check
 
 from utils.log import get_logger
+from utils.hierarchy import is_guild_owner
 logger = get_logger(__name__)
 
 ACTIVE = "active"
@@ -172,7 +173,7 @@ async def _refresh_message(bot, doc: dict, *, buttons: bool = False):
 
 async def _is_reviewer(member: discord.Member) -> bool:
     """Admins, plus anyone allowed to run /loa end (the staff group)."""
-    if member.guild_permissions.administrator:
+    if is_guild_owner(member):
         return True
     perm = await models.get_command_permission(member.guild.id, "loa end")
     if perm.get("admin_only", True) or not perm.get("enabled", False):

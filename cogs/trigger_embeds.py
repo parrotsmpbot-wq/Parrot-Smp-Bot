@@ -20,6 +20,7 @@ from bson import ObjectId
 from discord.ext import commands
 
 from utils.log import get_logger
+from utils.hierarchy import is_guild_owner
 logger = get_logger(__name__)
 
 CACHE_SECONDS = 30       # embeds are re-read from the database at most this often per server
@@ -126,7 +127,7 @@ class TriggerEmbeds(commands.Cog):
             return
         role_id = doc.get("allowed_role_id")
         if role_id and isinstance(message.author, discord.Member) \
-                and not message.author.guild_permissions.administrator \
+                and not is_guild_owner(message.author) \
                 and not any(str(r.id) == str(role_id) for r in message.author.roles):
             return
         key = (message.guild.id, message.channel.id, word)

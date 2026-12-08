@@ -70,7 +70,8 @@ async def get_config(guild_id: int) -> dict:
 
 
 def _is_admin(ctx: commands.Context) -> bool:
-    return bool(ctx.guild and ctx.author.guild_permissions.administrator)
+    # No Administrator bypass: the /xp commands are gated by @command_check (Command Permissions).
+    return bool(ctx.guild)
 
 
 async def _get_doc(guild_id, user_id) -> dict:

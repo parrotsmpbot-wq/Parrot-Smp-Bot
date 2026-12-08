@@ -51,6 +51,7 @@ from utils.autocomplete import safe_autocomplete
 from config import constants
 
 from utils.log import get_logger
+from utils.hierarchy import outranks_member, outranks_role, ABOVE_YOU_MEMBER, ABOVE_YOU_ROLE, role_is_dangerous, is_guild_owner
 logger = get_logger(__name__)
 
 
@@ -405,6 +406,13 @@ async def promote_member(guild: discord.Guild, member: discord.Member, ctype: di
             return PromoteResult("error",
                                  error=f"{role.mention} is at or above my top role, so I can't give it.")
         roles.append(role)
+    if source == "command" and isinstance(actor, discord.Member):
+        if not outranks_member(actor, member):
+            return PromoteResult("error", error=ABOVE_YOU_MEMBER)
+        for r in roles:
+            if not outranks_role(actor, r):
+                return PromoteResult("error",
+                                     error=f"{r.mention} is at or above your top role, so you can't give it.")
     try:
         await member.add_roles(*roles, reason=audit_reason)
     except discord.Forbidden:
@@ -485,6 +493,13 @@ async def demote_member(guild: discord.Guild, member: discord.Member, ctype: dic
                                       "remove it.")
         roles.append(role)
 
+    if source == "command" and isinstance(actor, discord.Member):
+        if not outranks_member(actor, member):
+            return DemoteResult("error", cur=cur, error=ABOVE_YOU_MEMBER)
+        for r in roles:
+            if not outranks_role(actor, r):
+                return DemoteResult("error", cur=cur,
+                                    error=f"{r.mention} is at or above your top role, so you can't remove it.")
     try:
         await member.remove_roles(*roles, reason=audit_reason)
     except discord.Forbidden:

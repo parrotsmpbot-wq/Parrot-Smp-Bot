@@ -77,6 +77,7 @@ from utils.autocomplete import safe_autocomplete
 from utils.spawner_math import parse_number, format_short, format_exact
 
 from utils.log import get_logger
+from utils.hierarchy import is_guild_owner
 logger = get_logger(__name__)
 
 CREATE_TASK = "taskbook_create"
@@ -241,7 +242,7 @@ def _is_manager(member, cfg: dict) -> bool:
     """Administrator, or holds one of the 'allowed in threads' roles."""
     if member is None or not hasattr(member, "guild_permissions"):
         return False
-    if member.guild_permissions.administrator:
+    if is_guild_owner(member):
         return True
     allow = set(cfg.get("allow_role_ids") or [])
     return any(str(r.id) in allow for r in getattr(member, "roles", []))
@@ -710,7 +711,8 @@ async def import_blacklists(guild: discord.Guild) -> str:
 # ---------------------------------------------------------------------------
 
 def _admin_only(ctx: commands.Context) -> bool:
-    return bool(ctx.guild and ctx.author.guild_permissions.administrator)
+    # No Administrator bypass: these commands are gated by @command_check (Command Permissions).
+    return bool(ctx.guild)
 
 
 # ---------------------------------------------------------------------------

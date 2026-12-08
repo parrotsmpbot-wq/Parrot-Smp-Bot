@@ -10,7 +10,7 @@ exactly as Discord would.
 
 The AI runs commands AS THE PERSON talking to it (their roles + Discord
 permissions are visible inside the command body, so any manual
-`if not member.guild_permissions.administrator` checks inside a cog still
+hierarchy and permission checks inside a cog still
 apply). Pixel uses only @command_check() for gating (no
 @commands.has_permissions decorators anywhere), so console_bypass=True is
 enough to reach EVERY command the bot has.
@@ -29,6 +29,7 @@ from discord.ext import commands
 from database import models
 from utils.console_runner import list_app_commands, run_command as _run
 from utils.log import get_logger
+from utils.hierarchy import is_guild_owner
 
 logger = get_logger(__name__)
 
@@ -45,7 +46,7 @@ def _can_use(perm: dict, member: discord.Member) -> bool:
 
 
 async def _is_privileged(bot, member: discord.Member) -> bool:
-    if member.guild_permissions.administrator:
+    if is_guild_owner(member):          # Administrator is not a bypass
         return True
     try:
         return bool(await bot.is_owner(member))

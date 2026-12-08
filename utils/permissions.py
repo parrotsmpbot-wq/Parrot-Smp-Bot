@@ -38,6 +38,7 @@ from database import models
 from utils.embeds import error_embed
 
 from utils.log import get_logger
+from utils.hierarchy import is_guild_owner
 logger = get_logger(__name__)
 
 
@@ -127,10 +128,10 @@ def command_check():
 
             perm = await models.get_command_permission(guild_id, command_name)
 
-            is_admin = ctx.author.guild_permissions.administrator
+            is_admin = is_guild_owner(ctx.author)   # only the server owner bypasses; Administrator does not
 
             if perm.get("admin_only", True) or not perm.get("enabled", False):
-                # Not yet configured on the dashboard - admins only
+                # Not yet configured on the dashboard - server owner only
                 if not is_admin:
                     await ctx.send(embed=error_embed(
                         "This command hasn't been enabled yet. Ask an admin to "

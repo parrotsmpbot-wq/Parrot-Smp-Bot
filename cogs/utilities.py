@@ -91,6 +91,7 @@ from utils import review_queue_core as rq
 from config import constants
 
 from utils.log import get_logger
+from utils.hierarchy import is_guild_owner, outranks_member, outranks_role, ABOVE_YOU_MEMBER, ABOVE_YOU_ROLE
 logger = get_logger(__name__)
 
 
@@ -265,6 +266,8 @@ async def _mass_role_op(ctx: commands.Context, role: discord.Role, add: bool):
         return await _reply(ctx, error_embed(
             "That role is at or above my top role — I can't manage it."
         ))
+    if not outranks_role(ctx.author, role):
+        return await _reply(ctx, error_embed(ABOVE_YOU_ROLE))
 
     targets = [
         m for m in ctx.guild.members
@@ -278,7 +281,9 @@ async def _mass_role_op(ctx: commands.Context, role: discord.Role, add: bool):
         verb = "add"
         verb_past = "added"
     else:
-        targets = [m for m in targets if role in m.roles]
+        # can't strip roles from people at or above your own rank
+        targets = [m for m in targets if role in m.roles
+                   and outranks_member(ctx.author, m, allow_self=True)]
         verb = "remove"
         verb_past = "removed"
 
@@ -576,7 +581,7 @@ class _BlacklistDecisionButton(discord.ui.DynamicItem[discord.ui.Button],
 
         cfg = await models.get_blacklist_config(guild.id)
         is_admin = isinstance(interaction.user, discord.Member) and \
-            interaction.user.guild_permissions.administrator
+            is_guild_owner(interaction.user)
         is_staff = False
         if cfg["staff_role_id"] and isinstance(interaction.user, discord.Member):
             is_staff = any(str(r.id) == str(cfg["staff_role_id"])
@@ -652,7 +657,7 @@ async def _queue_open(interaction: discord.Interaction, guild: discord.Guild, it
         return await _no("This request no longer exists.")
     cfg = await models.get_blacklist_config(guild.id)
     user = interaction.user
-    is_admin = isinstance(user, discord.Member) and user.guild_permissions.administrator
+    is_admin = isinstance(user, discord.Member) and is_guild_owner(user)
     is_staff = bool(cfg["staff_role_id"]) and isinstance(user, discord.Member) and any(
         str(r.id) == str(cfg["staff_role_id"]) for r in user.roles)
     if not (is_admin or is_staff):
@@ -671,7 +676,7 @@ async def _queue_open(interaction: discord.Interaction, guild: discord.Guild, it
 def _can_decide_blacklist(cfg: dict, user) -> bool:
     if not isinstance(user, discord.Member):
         return False
-    if user.guild_permissions.administrator:
+    if is_guild_owner(user):
         return True
     return bool(cfg["staff_role_id"]) and any(str(r.id) == str(cfg["staff_role_id"]) for r in user.roles)
 
@@ -1058,8 +1063,7 @@ def _role_problem(ctx: commands.Context, role: discord.Role):
     if bad:
         return f"That role has dangerous permissions ({', '.join(bad[:3])}) and can't be given out by reaction."
     author = ctx.author
-    if (not author.guild_permissions.administrator and author.id != ctx.guild.owner_id
-            and role >= author.top_role):
+    if not is_guild_owner(author) and role >= author.top_role:
         return "You can't set up a role that's higher than (or equal to) your own top role."
     return None
 
@@ -1561,6 +1565,9 @@ class Utilities(commands.Cog):
     @commands.hybrid_command(name="nick", description="Set or clear a member's nickname")
     @command_check()
     async def nick(self, ctx: commands.Context, member: discord.Member, *, nickname: str = None):
+        if (member.id != ctx.guild.me.id
+                and not outranks_member(ctx.author, member, allow_self=True)):
+            return await _reply(ctx, error_embed(ABOVE_YOU_MEMBER))
         if member.top_role >= ctx.guild.me.top_role and member.id != ctx.guild.me.id:
             return await _reply(ctx, error_embed(
                 "That member's top role is at or above mine — I can't rename them."
@@ -1606,6 +1613,8 @@ class Utilities(commands.Cog):
             return await _reply(ctx, error_embed("That role is managed by an integration."))
         if role >= ctx.guild.me.top_role:
             return await _reply(ctx, error_embed("That role is at or above my top role."))
+        if not outranks_role(ctx.author, role):
+            return await _reply(ctx, error_embed(ABOVE_YOU_ROLE))
         if role in member.roles:
             return await _reply(ctx, info_embed(
                 f"{member.mention} already has {role.mention}."
@@ -1638,6 +1647,10 @@ class Utilities(commands.Cog):
             return await _reply(ctx, error_embed("Can't remove @everyone."))
         if role >= ctx.guild.me.top_role:
             return await _reply(ctx, error_embed("That role is at or above my top role."))
+        if not outranks_role(ctx.author, role):
+            return await _reply(ctx, error_embed(ABOVE_YOU_ROLE))
+        if not outranks_member(ctx.author, member, allow_self=True):
+            return await _reply(ctx, error_embed(ABOVE_YOU_MEMBER))
         if role not in member.roles:
             return await _reply(ctx, info_embed(
                 f"{member.mention} doesn't have {role.mention}."
@@ -2172,9 +2185,7 @@ class Utilities(commands.Cog):
         if role >= ctx.guild.me.top_role:
             return await _reply(ctx, error_embed(
                 "That role is at or above my top role — I can't manage it."))
-        if (not ctx.author.guild_permissions.administrator
-                and ctx.author.id != ctx.guild.owner_id
-                and role >= ctx.author.top_role):
+        if not is_guild_owner(ctx.author) and role >= ctx.author.top_role:
             return await _reply(ctx, error_embed(
                 "You can't assign a role that's at or above your own top role."))
 
@@ -2216,6 +2227,10 @@ class Utilities(commands.Cog):
     async def temprole_remove(self, ctx: commands.Context,
                               member: discord.Member,
                               role: discord.Role):
+        if not outranks_role(ctx.author, role):
+            return await _reply(ctx, error_embed(ABOVE_YOU_ROLE))
+        if not outranks_member(ctx.author, member, allow_self=True):
+            return await _reply(ctx, error_embed(ABOVE_YOU_MEMBER))
         doc = await models.remove_temp_role(ctx.guild.id, member.id, role.id)
         if not doc:
             return await _reply(ctx, error_embed(

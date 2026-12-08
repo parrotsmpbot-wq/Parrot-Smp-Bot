@@ -43,6 +43,7 @@ from utils.embeds import error_embed
 from utils import panel_style, panel_box
 
 from utils.log import get_logger
+from utils.hierarchy import role_is_dangerous
 logger = get_logger(__name__)
 
 POST_TASK = "post_role_panel"
@@ -211,6 +212,10 @@ def _role_problem(guild: discord.Guild, role) -> str:
         return "I don't have the Manage Roles permission."
     if role >= me.top_role:
         return f"I can't give {role.mention} - it's at or above my highest role."
+    bad = role_is_dangerous(role)
+    if bad:
+        return (f"{role.mention} has powerful permissions ({', '.join(p.replace('_', ' ') for p in bad[:3])}), "
+                "so it can't be given from a panel.")
     return ""
 
 

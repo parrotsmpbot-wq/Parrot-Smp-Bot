@@ -52,6 +52,7 @@ from utils.permissions import command_check
 from config import constants
 
 from utils.log import get_logger
+from utils.hierarchy import outranks_member, outranks_role, ABOVE_YOU_MEMBER, ABOVE_YOU_ROLE, role_is_dangerous, is_guild_owner
 logger = get_logger(__name__)
 
 
@@ -229,6 +230,8 @@ class Moderation(commands.Cog):
             ))
         if member.id == ctx.author.id:
             return await ctx.send(embed=error_embed("You can't timeout yourself."))
+        if not outranks_member(ctx.author, member):
+            return await ctx.send(embed=error_embed(ABOVE_YOU_MEMBER))
 
         until = datetime.now(timezone.utc) + timedelta(seconds=seconds)
         try:
@@ -255,6 +258,8 @@ class Moderation(commands.Cog):
     @command_check()
     async def unmute(self, ctx: commands.Context, member: discord.Member, *,
                      reason: str = None):
+        if not outranks_member(ctx.author, member):
+            return await ctx.send(embed=error_embed(ABOVE_YOU_MEMBER))
         try:
             await member.timeout(None, reason=reason or f"By {ctx.author}")
         except discord.Forbidden:
@@ -351,6 +356,8 @@ class Moderation(commands.Cog):
             ))
         if member.id == ctx.author.id:
             return await ctx.send(embed=error_embed("You can't ban yourself."))
+        if not outranks_member(ctx.author, member):
+            return await ctx.send(embed=error_embed(ABOVE_YOU_MEMBER))
 
         try:
             await member.ban(reason=reason or f"By {ctx.author}",
@@ -414,6 +421,8 @@ class Moderation(commands.Cog):
             ))
         if member.id == ctx.author.id:
             return await ctx.send(embed=error_embed("You can't kick yourself."))
+        if not outranks_member(ctx.author, member):
+            return await ctx.send(embed=error_embed(ABOVE_YOU_MEMBER))
 
         try:
             await member.kick(reason=reason or f"By {ctx.author}")
@@ -445,6 +454,8 @@ class Moderation(commands.Cog):
             ))
         if member.id == ctx.author.id:
             return await ctx.send(embed=error_embed("You can't softban yourself."))
+        if not outranks_member(ctx.author, member):
+            return await ctx.send(embed=error_embed(ABOVE_YOU_MEMBER))
 
         try:
             await member.ban(reason=f"Softban by {ctx.author}: {reason or 'no reason'}",
@@ -491,6 +502,8 @@ class Moderation(commands.Cog):
             ))
         if member.id == ctx.author.id:
             return await ctx.send(embed=error_embed("You can't ban yourself."))
+        if not outranks_member(ctx.author, member):
+            return await ctx.send(embed=error_embed(ABOVE_YOU_MEMBER))
 
         expires_at = datetime.now(timezone.utc) + timedelta(seconds=seconds)
         # DM first: once they're banned the bot can no longer reach them.
@@ -533,6 +546,8 @@ class Moderation(commands.Cog):
         guild = ctx.guild
         if member.id == ctx.author.id:
             return await ctx.send(embed=error_embed("You can't quarantine yourself."))
+        if not outranks_member(ctx.author, member):
+            return await ctx.send(embed=error_embed(ABOVE_YOU_MEMBER))
         if member.id == guild.owner_id or member.top_role >= guild.me.top_role:
             return await ctx.send(embed=error_embed(
                 "I can't quarantine that member — their top role is at or above mine."))
@@ -587,6 +602,8 @@ class Moderation(commands.Cog):
     @command_check()
     async def unquarantine(self, ctx: commands.Context, member: discord.Member,
                            *, reason: str = None):
+        if not outranks_member(ctx.author, member):
+            return await ctx.send(embed=error_embed(ABOVE_YOU_MEMBER))
         guild = ctx.guild
         cfg = await _quarantine_cfg(guild.id)
         qrole = guild.get_role(int(cfg["role_id"])) if cfg.get("role_id") else None

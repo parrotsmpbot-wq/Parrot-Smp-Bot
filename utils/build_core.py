@@ -31,6 +31,7 @@ from utils.embeds import base_embed, error_embed, success_embed, info_embed
 from utils import pay_watch as pw
 from utils import pay_log as pl
 from utils.log import get_logger
+from utils.hierarchy import is_guild_owner
 
 logger = get_logger(__name__)
 
@@ -196,7 +197,7 @@ async def is_manager(obj, guild_id) -> bool:
     guild = getattr(member, "guild", None)
     if guild is None or guild.id != int(guild_id):
         return False
-    if member.guild_permissions.administrator:
+    if is_guild_owner(member):
         return True
     s = await settings(db, guild_id)
     roles = {str(r.id) for r in getattr(member, "roles", [])}

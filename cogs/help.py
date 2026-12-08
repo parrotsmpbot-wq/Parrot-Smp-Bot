@@ -47,6 +47,7 @@ from config.command_groups import (  # noqa: E402
 )
 
 from utils.log import get_logger
+from utils.hierarchy import is_guild_owner, has_explicit_perm
 logger = get_logger(__name__)
 
 # Everything else (any command with @command_check) is listed under /admin help,
@@ -198,10 +199,10 @@ def admin_category(cmd) -> str:
 
 async def can_run(cmd, member: discord.Member) -> bool:
     """Same rules as @command_check(): ungated commands are open, gated ones follow
-    the dashboard's Command Permissions (admins always pass)."""
+    the dashboard's Command Permissions (only the server owner always passes)."""
     if not getattr(getattr(cmd, "callback", None), "__command_check__", False):
         return True
-    if member.guild_permissions.administrator:
+    if is_guild_owner(member):
         return True
     perm = await models.get_command_permission(member.guild.id, cmd.qualified_name)
     if perm.get("admin_only", True) or not perm.get("enabled", False):
@@ -333,7 +334,7 @@ def _panel_sig(kind: str, pages: dict, prefix: str) -> str:
 
 def _can_manage(member) -> bool:
     perms = getattr(member, "guild_permissions", None)
-    return bool(perms and (perms.administrator or perms.manage_guild))
+    return bool(perms and has_explicit_perm(member, "manage_guild"))
 
 
 # ---------------------------------------------------------------------------

@@ -80,12 +80,6 @@ def _normalize_actions(actions: dict) -> dict:
     return out
 
 
-def _is_admin(member) -> bool:
-    if not isinstance(member, discord.Member):
-        return False
-    return member.guild_permissions.administrator
-
-
 # ---------------------------------------------------------------------------
 # Honey trap panel helpers
 # ---------------------------------------------------------------------------
@@ -200,10 +194,7 @@ class AntiNuke(commands.Cog):
         if actor.id == guild.owner_id:
             logger.info("[anti_nuke] skip: actor is guild owner (exempt)")
             return
-        actor_member = guild.get_member(actor.id)
-        if _is_admin(actor_member):
-            logger.info(f"[anti_nuke] skip: actor {actor.id} is admin (exempt)")
-            return
+        # Administrators are NOT exempt: only the owner (above) and the whitelist (below).
 
         whitelisted = self._is_whitelisted(guild, actor, cfg)
         if whitelisted:
@@ -368,8 +359,6 @@ class AntiNuke(commands.Cog):
                     continue
                 if guild.owner_id == member.id:
                     continue
-                if _is_admin(member):
-                    continue
                 summary["attempted"] += 1
                 try:
                     await member.kick(reason=reason)
@@ -442,8 +431,6 @@ class AntiNuke(commands.Cog):
             return False, "Actor is no longer in the guild."
         if guild.owner_id == member.id:
             return False, "Actor is the guild owner."
-        if _is_admin(member):
-            return False, "Actor is an admin."
 
         me = guild.me
         if me is None or member.top_role >= me.top_role:
@@ -574,12 +561,10 @@ class AntiNuke(commands.Cog):
         guild = message.guild
         author = message.author
 
-        # Bypass: owner, admins, bypass role.
+        # Bypass: owner and the bypass role only (Administrator is not a bypass).
         if author.id == guild.owner_id:
             return
         member = guild.get_member(author.id)
-        if _is_admin(member):
-            return
         if cfg["bypass_role_id"] and member is not None:
             if any(str(r.id) == str(cfg["bypass_role_id"]) for r in member.roles):
                 return
