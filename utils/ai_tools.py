@@ -82,7 +82,7 @@ def build_tools(*, search_enabled: bool) -> list:
                 "name": "run_command",
                 "description": "Run a bot command on behalf of the person talking to you. "
                                "It runs as them, with the same permissions they would have typing "
-                               "the slash command (server admins can run all). Commands that need "
+                               "the slash command (the server owner can run all). Commands that need "
                                "a file upload or open a pop-up form can't be run from chat: tell "
                                "the person to run those themselves. Call list_commands with a "
                                "query first if you're unsure of the exact name or options.",

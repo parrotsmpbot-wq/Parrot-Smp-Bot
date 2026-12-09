@@ -17,8 +17,8 @@ from database.mongo import get_db
 from utils.log import get_logger
 logger = get_logger(__name__)
 
-MAX_FACTS = 12          # per user, per guild
-MAX_TURNS = 6           # conversation turns kept as a short summary
+MAX_FACTS = 30          # per user, per guild
+MAX_TURNS = 30          # conversation turns kept (user + assistant, incl. actions run)
 MAX_FACT_LEN = 400
 MEMORY_TTL_DAYS = 60    # facts older than this with no reads are pruned
 
@@ -84,8 +84,8 @@ async def push_turn(guild_id: int, user_id: int, role: str, text: str) -> None:
     text = (text or "").strip()
     if not text:
         return
-    if len(text) > 1200:
-        text = text[:1200]
+    if len(text) > 1800:
+        text = text[:1800]
     await _col().insert_one({
         "guild_id": str(guild_id),
         "user_id": str(user_id),
@@ -115,18 +115,34 @@ async def recent_turns(guild_id: int, user_id: int) -> list:
     return out
 
 
-async def memory_block(guild_id: int, user_id: int) -> str:
-    """A short text block to inject into the AI's system prompt for this user."""
+async def recent_turn_messages(guild_id: int, user_id: int, limit: int = 16) -> list:
+    """The person's last turns as real chat messages (user / assistant), oldest first, so
+    the model sees the conversation exactly as it happened - including what it answered
+    and which commands it ran."""
+    cur = _col().find(
+        {"guild_id": str(guild_id), "user_id": str(user_id), "kind": "turn"},
+        projection={"_id": 0, "role": 1, "text": 1},
+    ).sort("ts", -1).limit(limit)
+    out = [{"role": "assistant" if d.get("role") == "assistant" else "user", "content": d["text"]}
+           async for d in cur]
+    out.reverse()
+    return out
+
+
+async def memory_block(guild_id: int, user_id: int, include_turns: bool = False) -> str:
+    """Facts the person asked the AI to remember (the conversation itself is sent as real
+    chat messages by recent_turn_messages; pass include_turns=True for the old text form)."""
     facts = await list_facts(guild_id, user_id)
-    turns = await recent_turns(guild_id, user_id)
     parts = []
     if facts:
-        parts.append("Things you remember about this person:")
+        parts.append("Things you remember about this person (id in brackets, for forget):")
         for f in facts:
-            parts.append(f"- {f['text']}")
-    if turns:
-        parts.append("Recent conversation:")
-        for t in turns:
-            who = "Them" if t.get("role") == "user" else "You"
-            parts.append(f"{who}: {t['text']}")
+            parts.append(f"- [{f['id']}] {f['text']}")
+    if include_turns:
+        turns = await recent_turns(guild_id, user_id)
+        if turns:
+            parts.append("Recent conversation:")
+            for t in turns:
+                who = "Them" if t.get("role") == "user" else "You"
+                parts.append(f"{who}: {t['text']}")
     return "\n".join(parts) if parts else ""

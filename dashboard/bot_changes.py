@@ -16,6 +16,20 @@ Entry fields:
 
 CHANGES = [
     {
+        "date": "2026-12-08",
+        "title": "AI chat: much better memory",
+        "tags": ["AI", "Fix"],
+        "summary": "The AI now sees the message you reply to and the recent chat, remembers what it said and which commands it ran, and keeps the conversation going without a re-mention.",
+        "details": [
+            "It sees the message you are replying to, so 'mute him' on someone's message works.",
+            "It sees the last 14 messages in the channel, including its own replies.",
+            "It remembers the last 30 turns of your conversation as a real chat (was 6), and the commands it ran for you, so it doesn't forget or repeat itself.",
+            "After it answers you, a plain follow-up like '10m' within 2 minutes continues the chat without @mentioning it. It stays quiet if someone else spoke, you reply to or mention someone else, or you type a command.",
+            "Remembered facts raised from 12 to 30 per person.",
+        ],
+        "files": ["cogs/ai_chat.py", "utils/memory.py", "utils/ai_tools.py"],
+    },
+    {
         "date": "2026-12-07",
         "title": "Security: no Administrator bypass, and role hierarchy for staff",
         "tags": ["Security", "Commands", "Admin"],
