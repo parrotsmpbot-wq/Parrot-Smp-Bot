@@ -21,6 +21,9 @@ commands.
 """
 import asyncio
 import contextvars
+import json
+import re
+import time
 from typing import Optional
 
 import discord
@@ -35,6 +38,38 @@ logger = get_logger(__name__)
 
 MAX_REPLY = 1500           # truncated before going back to the LLM
 MAX_INVOCATION = 1000      # the LLM can pass a long option string
+
+# ── Confirmation for risky commands ────────────────────────────────────────────
+# Text the AI reads (other people's messages, replied-to messages, web pages, ticket subjects)
+# could try to talk it into running something. So a command that hurts people or changes
+# roles/channels is never run on the AI's own say-so: the first call only records it, the
+# person must answer "yes" in a NEW message, and the CODE (not the model) then runs exactly
+# what was recorded - the model can't change the options after the "yes".
+CONFIRM_TTL = 120          # seconds the person has to say yes
+RISKY_WORDS = {
+    "ban", "tempban", "softban", "unban", "kick", "mute", "unmute", "quarantine", "unquarantine",
+    "purge", "warn", "clearwarns", "lock", "unlock", "lockdown", "unlockdown", "nuke", "slowmode",
+    "nick", "role", "temprole", "reactionrole", "promote", "demote", "strike", "blacklist",
+    "remove", "delete", "reset", "resetall", "refund", "payout", "force", "close", "steal",
+    "setlevel", "xp", "scammer", "clear", "wipe",
+}
+_YES = {"yes", "y", "yep", "yeah", "yea", "yup", "confirm", "confirmed", "do it", "go ahead",
+        "sure", "proceed", "yes do it", "yes please", "yes confirm", "ok do it", "okay do it"}
+# (guild_id, member_id) -> {"command", "options", "msg", "ts"}
+_PENDING: dict = {}
+
+
+def is_risky(command: str) -> bool:
+    return bool(set(re.split(r"[\s_-]+", (command or "").lower())) & RISKY_WORDS)
+
+
+def _is_yes(text: str) -> bool:
+    return re.sub(r"[^a-z ]", "", (text or "").lower()).strip() in _YES
+
+
+def _describe(command: str, options: dict) -> str:
+    shown = " ".join(f"{k}={str(v)[:60]}" for k, v in list((options or {}).items())[:8])
+    return f"/{command} {shown}".strip()
 
 
 def _can_use(perm: dict, member: discord.Member) -> bool:
@@ -88,14 +123,18 @@ async def list_commands(bot, *, guild_id: int = 0, member_id: int = 0) -> list:
 
 
 async def run_command(bot, *, guild_id: int, channel_id: int, member_id: int,
-                      command: str, options: Optional[dict] = None) -> dict:
+                      command: str, options: Optional[dict] = None,
+                      trigger_message_id: int = 0, trigger_text: str = "") -> dict:
     """Run a command as the given member in the given channel.
 
     Returns {"ok": bool, "reply": str}. The reply is the command's textual
     output (embeds flattened), capped at MAX_REPLY chars. Errors are returned
     as ok=False with a message, never raised.
+
+    `trigger_message_id` / `trigger_text` are the Discord message that woke the AI (set by the
+    code, never by the model). They drive the confirmation step for risky commands.
     """
-    command = (command or "").strip()
+    command = re.sub(r"\s+", " ", (command or "").strip().lstrip("/")).lower()
     if not command:
         return {"ok": False, "reply": "No command given."}
 
@@ -118,6 +157,29 @@ async def run_command(bot, *, guild_id: int, channel_id: int, member_id: int,
             return {"ok": False, "reply": f"You don't have permission to use /{command}. "
                                           "An admin can allow it on the dashboard's Command Permissions page."}
 
+    # Risky commands need the person's own "yes" in a later message.
+    options = options or {}
+    if is_risky(command):
+        key = (guild_id, member_id)
+        pend = _PENDING.get(key)
+        now = time.monotonic()
+        confirmed = bool(
+            pend and pend["command"] == command and now - pend["ts"] < CONFIRM_TTL
+            and pend["msg"] != trigger_message_id and _is_yes(trigger_text)
+        )
+        if confirmed:
+            options = pend["options"]          # run exactly what they were shown
+            _PENDING.pop(key, None)
+        else:
+            _PENDING[key] = {"command": command, "options": dict(options), "msg": trigger_message_id, "ts": now}
+            what = _describe(command, options)
+            return {
+                "ok": False, "needs_confirmation": True, "confirm_text": what,
+                "reply": f"NOT RUN YET. {what} needs the person's confirmation. Tell them exactly what "
+                         "you are about to do and ask them to reply 'yes'. When they do, call "
+                         "run_command again with the same command. Do not run it before that.",
+            }
+
     # The AI passes options as a flat dict of strings (e.g. {"reason": "spam"}).
     # console_runner already coerces them to the right types per param.
     result = await _run(
@@ -125,7 +187,7 @@ async def run_command(bot, *, guild_id: int, channel_id: int, member_id: int,
         guild_id=guild_id,
         channel_id=channel_id,
         command=command,
-        options=options or {},
+        options=options,
         member=member,
     )
     reply = (result.get("reply") or "").strip()

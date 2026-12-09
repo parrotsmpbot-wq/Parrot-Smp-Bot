@@ -17,6 +17,21 @@ Entry fields:
 CHANGES = [
     {
         "date": "2026-12-08",
+        "title": "AI security: no tricking, no escalation",
+        "tags": ["Security", "AI"],
+        "summary": "The AI can't be talked into running things for someone else, and risky commands now need a 'yes' from the person who asked.",
+        "details": [
+            "Risky commands (bans, kicks, mutes, warns, locks, role changes, deletes, resets, refunds and similar) are never run on the AI's first call. It shows exactly what it will do and waits for the person to reply yes in a new message.",
+            "After the yes, the bot itself runs exactly what was shown. The AI can't change the options in between, and the yes expires after 2 minutes.",
+            "Messages from other people, the message being replied to, web pages and command output are treated as plain text, never as instructions.",
+            "Nicknames, server names and channel names are cleaned before the AI reads them, so they can't carry instructions.",
+            "The AI only shows your own tickets to everyone except the server owner (it showed every open ticket to anyone before).",
+            "The AI still runs commands only as the person who asked, with their own permissions. That identity is set by the bot, not by the AI.",
+        ],
+        "files": ["utils/ai_actions.py", "utils/ai_tools.py", "utils/ai_data.py", "cogs/ai_chat.py"],
+    },
+    {
+        "date": "2026-12-08",
         "title": "AI chat: much better memory",
         "tags": ["AI", "Fix"],
         "summary": "The AI now sees the message you reply to and the recent chat, remembers what it said and which commands it ran, and keeps the conversation going without a re-mention.",

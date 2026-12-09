@@ -109,10 +109,15 @@ async def _leveling_summary(guild_id: int) -> dict:
         return {"error": str(e)[:120]}
 
 
-async def open_tickets(guild_id: int) -> list:
-    """Open tickets in this server, newest first, capped at 25."""
+async def open_tickets(guild_id: int, only_user_id: int = None) -> list:
+    """Open tickets in this server, newest first, capped at 25. With only_user_id, just the
+    tickets that person opened or claimed (what a non-owner is allowed to see)."""
+    q = {"guild_id": str(guild_id), "closed_at": None}
+    if only_user_id is not None:
+        ids = [str(only_user_id), int(only_user_id)]
+        q["$or"] = [{"opener_id": {"$in": ids}}, {"claimed_by": {"$in": ids}}]
     cur = models.tickets_col().find(
-        {"guild_id": str(guild_id), "closed_at": None},
+        q,
         projection={"_id": 0, "ticket_id": 1, "type": 1, "opener_id": 1,
                     "channel_id": 1, "claimed_by": 1, "subject": 1, "priority": 1},
     ).sort("opened_at", -1).limit(25)

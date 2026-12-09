@@ -84,8 +84,12 @@ def build_tools(*, search_enabled: bool) -> list:
                                "It runs as them, with the same permissions they would have typing "
                                "the slash command (the server owner can run all). Commands that need "
                                "a file upload or open a pop-up form can't be run from chat: tell "
-                               "the person to run those themselves. Call list_commands with a "
-                               "query first if you're unsure of the exact name or options.",
+                               "the person to run those themselves. Risky commands (bans, kicks, mutes, "
+                               "role changes, deletes, locks...) are NOT run on the first call: it "
+                               "returns needs_confirmation, you tell the person exactly what you'd do "
+                               "and ask them to reply yes, then call run_command again. Call "
+                               "list_commands with a query first if you're unsure of the exact name "
+                               "or options.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -139,7 +143,7 @@ def build_tools(*, search_enabled: bool) -> list:
 
 
 def make_executor(bot, *, guild_id: int, channel_id: int, member_id: int,
-                  search_enabled: bool) -> Callable[[str, dict], Awaitable[dict]]:
+                  search_enabled: bool, trigger_message_id: int = 0, trigger_text: str = "") -> Callable[[str, dict], Awaitable[dict]]:
     """Return an async `execute(name, args) -> dict` closure bound to the caller."""
 
     async def execute(name: str, args: dict) -> dict:
@@ -154,7 +158,11 @@ def make_executor(bot, *, guild_id: int, channel_id: int, member_id: int,
             if name == "server_summary":
                 return await ai_data.server_summary(guild_id)
             if name == "open_tickets":
-                return {"tickets": await ai_data.open_tickets(guild_id)}
+                # Private ticket data: the owner sees all, everyone else only their own tickets.
+                _g, _m = await ai_actions._member(bot, guild_id, member_id)
+                full = _m is not None and await ai_actions._is_privileged(bot, _m)
+                rows = await ai_data.open_tickets(guild_id, None if full else member_id)
+                return {"tickets": rows, **({} if full else {"note": "Only tickets you opened or claimed are shown."})}
             if name == "market_listings":
                 return {"listings": await ai_data.market_listings(guild_id)}
             if name == "list_commands":
@@ -174,6 +182,7 @@ def make_executor(bot, *, guild_id: int, channel_id: int, member_id: int,
                     guild_id=guild_id, channel_id=channel_id, member_id=member_id,
                     command=args.get("command", ""),
                     options=args.get("options") or {},
+                    trigger_message_id=trigger_message_id, trigger_text=trigger_text,
                 )
             if name == "remember":
                 doc = await memory.add_fact(guild_id, member_id, args.get("text", ""))
