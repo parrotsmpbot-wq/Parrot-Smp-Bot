@@ -51,7 +51,7 @@ BUILDER_COMMANDS = {
 }
 
 BUILD_MANAGER_COMMANDS = {
-    "The panel": ["bm panel"],
+    "The panel": ["bm panel", "bm recap", "bm queue"],
     "Manage builds": ["bm assign", "bm unassign", "bm cancel-pay", "bm reset-quote",
                       "bm repost-quote", "bm skip-file"],
     "Prices": ["bm price set", "bm price more", "bm price less", "bm price cancel", "bm price force"],

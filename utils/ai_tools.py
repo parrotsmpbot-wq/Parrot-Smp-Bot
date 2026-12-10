@@ -65,16 +65,15 @@ def build_tools(*, search_enabled: bool) -> list:
             "type": "function",
             "function": {
                 "name": "schematics",
-                "description": "Look up the staff schematic registry: records with their SN (OUR "
-                               "number, what /schematic edit and /schematic delete take), title, "
-                               "creator, the file's original SN (a different number it arrived "
-                               "with), points and who forwarded it, plus the points board. Pass "
-                               "'query' (an SN number, or words from the title/creator/file) to "
-                               "search; no query = the newest records. Only the server owner and "
-                               "the schematic staff role can see it.",
+                "description": "Look up the posted schematics: records with their number (what "
+                               "/schematic edit and /schematic delete take), title, creator, points "
+                               "and who forwarded it, plus the points board. Pass 'query' (a "
+                               "schematic number, or words from the title/creator/file) to search; "
+                               "no query = the newest records. Only the server owner and the "
+                               "schematic staff role can see it.",
                 "parameters": {"type": "object",
                                "properties": {"query": {"type": "string",
-                                                        "description": "An SN number or title words."}},
+                                                        "description": "A schematic number or title words."}},
                                "required": []},
             },
         },

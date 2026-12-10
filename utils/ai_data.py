@@ -69,15 +69,17 @@ async def _vouches_summary(guild_id: int, settings: dict) -> dict:
 
 async def _builds_summary(guild_id: int) -> dict:
     try:
-        open_builds = await models.builds_col().count_documents(
-            {"guild_id": str(guild_id), "status": {"$in": ["open", "claimed", "paid"]}}
-        )
-        bset = await models.build_settings_col().find_one({"_id": str(guild_id)}) or {}
+        db = get_db()
+        gid = str(guild_id)
+        open_tickets = await db["build_tickets"].count_documents({"guild_id": gid, "status": "open"})
+        offered = await db["builds"].count_documents({"guild_id": gid, "active": {"$ne": False}})
+        bset = await db["build_settings"].find_one({"_id": gid}) or {}
         return {
-            "open_builds": open_builds,
-            "panel_channel_id": bset.get("panel_channel_id"),
-            "fee_pct": bset.get("fee_pct"),
-            "price_per_block": bset.get("price_per_block"),
+            "builds_offered": offered,
+            "open_build_tickets": open_tickets,
+            "fee_percent": bset.get("fee_percent", 15),
+            "price_per_block": bset.get("price_per_block", 0),
+            "receiver_ign": bset.get("receiver_ign") or None,
         }
     except Exception as e:  # noqa: BLE001
         return {"error": str(e)[:120]}
@@ -138,9 +140,8 @@ async def market_listings(guild_id: int) -> list:
 
 async def schematic_records(guild_id: int, query: str = "", limit: int = 15) -> dict:
     """The schematic registry: recent records (newest first) and the points board. `query` is
-    an SN number (ours), an original SN, or words from the title / creator / file name.
-    "sn" is OUR number (what /schematic edit and /schematic delete take); "original_sn" is the
-    serial number the file arrived with, which is a different thing."""
+    a schematic number or words from the title / creator / file name.
+    "sn" is the number on the post (what /schematic edit and /schematic delete take)."""
     db = get_db()
     q = {"guild_id": str(guild_id), "status": "posted"}
     query = (query or "").strip().lstrip("#")
@@ -148,19 +149,19 @@ async def schematic_records(guild_id: int, query: str = "", limit: int = 15) -> 
         query = query[2:].strip().lstrip("#").strip()
     if query:
         if query.isdigit():
-            q["$or"] = [{"number": int(query)}, {"original_sn": query}]
+            q["$or"] = [{"number": int(query)}]
         else:
             rx = {"$regex": re.escape(query[:60]), "$options": "i"}
             q["$or"] = [{"title": rx}, {"creator": rx}, {"filename": rx}]
     cur = db["schematics"].find(
-        q, projection={"_id": 0, "number": 1, "title": 1, "creator": 1, "original_sn": 1,
+        q, projection={"_id": 0, "number": 1, "title": 1, "creator": 1,
                        "points": 1, "awarded_to": 1, "filename": 1, "description": 1},
     ).sort("number", -1).limit(max(1, min(int(limit), 25)))
     records = []
     async for d in cur:
         records.append({
             "sn": d.get("number"), "title": d.get("title"), "creator": d.get("creator") or "",
-            "original_sn": d.get("original_sn") or "", "points": d.get("points", 0),
+            "points": d.get("points", 0),
             "forwarded_by_id": d.get("awarded_to"), "file": d.get("filename"),
             "description": (d.get("description") or "")[:200],
         })
@@ -172,5 +173,4 @@ async def schematic_records(guild_id: int, query: str = "", limit: int = 15) -> 
     ])
     board = [{"user_id": d["_id"], "points": d["points"], "schematics": d["count"]} async for d in board_cur]
     return {"records": records, "leaderboard": board,
-            "note": "sn is OUR number (use it for /schematic edit and delete). original_sn is the "
-                    "number the file already had when it was forwarded - never use it as sn."}
+            "note": "sn is the number on the post (use it for /schematic edit and delete)."}

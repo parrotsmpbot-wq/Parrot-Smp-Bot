@@ -38,84 +38,241 @@
 {% set active_nav = 'schematics' %}
 {% include '_sidebar.html' %}
 
+{% macro chan_select(name, current) %}
+<select name="{{ name }}" required>
+  <option value="">— Pick a channel —</option>
+  {% for c in channels %}<option value="{{ c.id }}" {{ 'selected' if c.id == current else '' }}>#{{ c.name }}</option>{% endfor %}
+</select>
+{% endmacro %}
+{% macro pair_fields(p) %}
+<div class="field"><span class="t-label">Forward channel (staff post here)</span>{{ chan_select('forward_channel_id', p.forward_channel_id if p else '') }}</div>
+<div class="field"><span class="t-label">Post channel (bot posts here)</span>{{ chan_select('post_channel_id', p.post_channel_id if p else '') }}</div>
+<div class="field"><span class="t-label">Header line (optional)</span>
+  <input type="text" name="header" maxlength="300" value="{{ p.header if p else '' }}" placeholder="Leave empty to skip"></div>
+<div class="field"><span class="t-label">Header position</span>
+  <select name="header_position">
+    <option value="above" {{ '' if p and p.header_position == 'below' else 'selected' }}>Above the title</option>
+    <option value="below" {{ 'selected' if p and p.header_position == 'below' else '' }}>Below the title</option>
+  </select></div>
+<div class="field"><span class="t-label">Title format</span>
+  <input type="text" name="title_format" maxlength="200" value="{{ p.title_format if p else '' }}" placeholder=":ANIMTED_BLUEGEM: Title Here :ANIMTED_BLUEGEM:">
+  <div class="sub">"Title Here" is replaced by the title. :emoji_name: becomes the server emoji.</div></div>
+<div class="field"><span class="t-label">Creator format</span>
+  <input type="text" name="creator_format" maxlength="200" value="{{ p.creator_format if p else '' }}" placeholder="Original Creator: Creator Here">
+  <div class="sub">"Creator Here" is replaced by the creator.</div></div>
+<div class="field"><span class="t-label">Poster line (optional, goes under the creator)</span>
+  <input type="text" name="poster_format" maxlength="200" value="{{ p.poster_format if p else '' }}" placeholder="Posted by: Poster Here">
+  <div class="sub">"Poster Here" becomes a mention of the staff member who forwarded it (no ping). Empty = no poster line. Schematics added by hand have no poster.</div></div>
+<div class="field"><span class="t-label">Description (same text under every post, under the title)</span>
+  <textarea name="description" maxlength="1000" placeholder="Credit rules, links...">{{ p.description if p else '' }}</textarea></div>
+<div class="field"><span class="t-label">Points for this pair (optional)</span>
+  <input type="number" name="points" min="0" max="100000" value="{{ p.points if p and p.points is not none else '' }}" placeholder="Empty = default ({{ default_points }})">
+  <div class="sub">Empty uses the default from Points &amp; role.</div></div>
+<div class="field"><label><input type="checkbox" name="show_sn" value="1" {{ 'checked' if (not p) or p.show_sn is not defined or p.show_sn else '' }}> Show the <code>SN:</code> line at the bottom of the post</label></div>
+<div class="field"><span class="t-label">File name format</span>
+  <input type="text" name="filename_format" maxlength="100" value="{{ p.filename_format if p else '' }}" placeholder="Title Here - Creator Here">
+  <div class="sub">Words you can use: Title Here, Creator Here, SN Here. The file type is kept.</div></div>
+{% endmacro %}
 <div class="t-content">
   <div class="page-title">Schematics</div>
-  <p class="page-sub">Staff registry. When staff post or <b>forward</b> a <code>.litematic</code> / <code>.schem</code> / <code>.nbt</code> in a watched channel, the bot copies it to the post channel as a numbered record (<b>SN #1, #2, …</b>) with the title and text that came with it, and the staff member who forwarded it earns points. If the file already had its own serial number, it is shown as <b>Original SN</b> and is never mixed up with ours.</p>
+  <p class="page-sub">Staff forward a <code>.litematic</code> / <code>.schem</code> / <code>.nbt</code> with photos and text into a forward channel. The bot finds the title and creator, renames the file, and posts one numbered message in the paired post channel. Every schematic is a record you can edit or delete here or with <code>/schematic edit</code> and <code>/schematic delete</code>.</p>
 
-  {% if request.args.get('ok') == 'saved' %}<div class="banner-ok">Settings saved.</div>{% endif %}
+  {% if saved == 'queued' %}<div class="banner-ok">Queued. The bot does it within a few seconds. See "Recent jobs" below.</div>{% endif %}
+  {% if saved == 'pair' %}<div class="banner-ok">Channel pair saved. Changes apply within 15 seconds.</div>{% endif %}
+  {% if saved == 'pair_deleted' %}<div class="banner-ok">Channel pair removed.</div>{% endif %}
+  {% if saved == 'points' %}<div class="banner-ok">Points settings saved.</div>{% endif %}
+  {% if saved == 'counter' %}<div class="banner-ok">Counter saved.</div>{% endif %}
+  {% set errs = {'channels': 'Pick a forward and a post channel from the list.', 'same': 'The forward and post channel must be different.',
+      'dupforward': 'That forward channel is already used by another pair.', 'toomany': 'Too many pairs (max 25).',
+      'number': 'The number must be a whole number above 0.', 'numbertaken': 'That number is already used by another schematic.',
+      'addfields': 'Title and creator are required.', 'filetype': 'Upload a .litematic, .schem or .nbt file.',
+      'filesize': 'The schematic is empty or bigger than 25 MB.', 'photos': 'At most 9 photos.',
+      'photo': 'Photos must be png, jpg, gif or webp, up to 8 MB each.', 'notfound': 'That schematic was not found.',
+      'points': 'Points must be a whole number from 0 to 100000.', 'role': 'Pick a role from the list.'} %}
+  {% if error in errs %}<div class="banner-bad">{{ errs[error] }}</div>{% endif %}
 
   <div class="grid2">
     <div class="t-section">
-      <h2>Settings</h2>
-      <div class="sub">Where forwarded builds are picked up, where the records go, and who can edit or delete them.</div>
-      <form method="post" action="{{ url_for('extras.schematics_save', guild_id=guild_id) }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <div class="field">
-          <span class="t-label">Watch channels (staff channels where build files are forwarded; hold Ctrl / Cmd to pick several)</span>
-          <select name="forward_channel_ids" multiple>
-            {% for c in channels %}<option value="{{ c.id }}" {{ 'selected' if c.id|string in forward_ids }}>#{{ c.name }}</option>{% endfor %}
-          </select>
-        </div>
-        <div class="field">
-          <span class="t-label">Post channel (where the numbered records go)</span>
-          <select name="post_channel_id">
-            <option value="">— none —</option>
-            {% for c in channels %}<option value="{{ c.id }}" {{ 'selected' if s.post_channel_id|string == c.id|string }}>#{{ c.name }}</option>{% endfor %}
-          </select>
-        </div>
-        <div class="field">
-          <span class="t-label">Staff role (can edit, delete and see the points board; the server owner always can)</span>
-          <select name="role_id">
-            <option value="">— owner only —</option>
-            {% for r in roles %}<option value="{{ r.id }}" {{ 'selected' if s.role_id|string == r.id|string }}>@{{ r.name }}</option>{% endfor %}
-          </select>
-        </div>
-        <div class="field">
-          <span class="t-label">Points per forwarded schematic</span>
-          <input type="number" name="points_default" min="0" max="100000" value="{{ points_default }}">
-        </div>
-        <button class="btn" type="submit">Save settings</button>
-      </form>
-      <p class="sub" style="margin-top:14px;">Commands: <code>/schematic leaderboard</code>, <code>/schematic edit number:&lt;SN&gt;</code>, <code>/schematic delete number:&lt;SN&gt;</code>. Turn them on for your staff role on Command Permissions.</p>
+      <h2>Channel pairs</h2>
+      <div class="sub">Staff forward a schematic into the <b>forward channel</b>; the bot posts it in the paired <b>post channel</b>. Each pair has its own format.</div>
+      {% for p in pairs %}
+      <details>
+        <summary>#{{ chan_name.get(p.forward_channel_id, '?') }} → #{{ chan_name.get(p.post_channel_id, '?') }}</summary>
+        <form method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="pair_id" value="{{ p.id }}">
+          {{ pair_fields(p) }}
+          <button class="btn" name="action" value="save_pair" type="submit">Save pair</button>
+          <button class="btn" name="action" value="delete_pair" type="submit" onclick="return confirm('Remove this channel pair? Existing posts and records stay.')">Remove pair</button>
+        </form>
+      </details>
+      {% else %}<div class="empty">No pairs yet. Add one below.</div>{% endfor %}
+      <details>
+        <summary>Add a pair</summary>
+        <form method="post" id="add-pair-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="pair_id" value="">
+          {% if pairs %}
+          <div class="field"><span class="t-label">Copy settings from a pair (optional)</span>
+            <select id="copy-from">
+              <option value="">Start blank</option>
+              {% for p in pairs %}<option value="{{ p.id }}">#{{ chan_name.get(p.forward_channel_id, '?') }} → #{{ chan_name.get(p.post_channel_id, '?') }}</option>{% endfor %}
+            </select></div>
+          {% endif %}
+          {{ pair_fields(none) }}
+          <button class="btn" name="action" value="save_pair" type="submit">Add pair</button>
+        </form>
+      </details>
     </div>
 
     <div class="t-section">
+      <h2>Points &amp; role</h2>
+      <div class="sub">The staff member who forwards a schematic earns its points. Deleting a schematic removes its points. Schematics added by hand give none.</div>
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="save_points">
+        <div class="field"><span class="t-label">Default points per schematic</span>
+          <input type="number" name="points_default" min="0" max="100000" value="{{ default_points }}" required></div>
+        <div class="field"><label><input type="checkbox" name="unknown_creator" value="1" {{ 'checked' if settings.get('unknown_creator', True) else '' }}> No creator found: post it with the creator "Unknown"</label>
+          <div class="sub">Off = the bot posts nothing and tells the staff member to add a creator line.</div></div>
+        <div class="field"><span class="t-label">Staff role (can forward, edit, delete and see the points board; the server owner always can)</span>
+          <select name="role_id">
+            <option value="">— No role: server owner only —</option>
+            {% for r in roles %}<option value="{{ r.id }}" {{ 'selected' if r.id == settings.get('role_id') else '' }}>@{{ r.name }}</option>{% endfor %}
+          </select></div>
+        <button class="btn" type="submit">Save</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="t-section">
       <h2>Points board</h2>
       <div class="sub">Top staff by schematic points (the same board as <code>/schematic leaderboard</code>).</div>
-      {% if board %}
+      {% if top %}
       <table>
-        <thead><tr><th>#</th><th>Staff (Discord ID)</th><th>Points</th><th>Schematics</th></tr></thead>
-        <tbody>
-          {% for b in board %}<tr><td>{{ loop.index }}</td><td><code>{{ b._id }}</code></td><td>{{ '{:,}'.format(b.points) }}</td><td>{{ b.count }}</td></tr>{% endfor %}
-        </tbody>
+        <thead><tr><th>#</th><th>Staff</th><th>Points</th><th>Schematics</th></tr></thead>
+        <tbody>{% for t in top %}<tr><td>{{ loop.index }}</td><td>{{ t.name }}</td><td>{{ '{:,}'.format(t.points) }}</td><td>{{ t.count }}</td></tr>{% endfor %}</tbody>
       </table>
       {% else %}<div class="empty">No points yet.</div>{% endif %}
+      <form method="post" onsubmit="return confirm('Reset ALL points to 0 for every schematic? Schematics are kept. This cannot be undone.')">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="reset_points"><input type="hidden" name="confirm" value="yes">
+        <button class="btn" type="submit">Reset all points (new season)</button>
+      </form>
+    </div>
+
+    <div class="t-section">
+      <h2>Numbering</h2>
+      <div class="sub">A message with <code>SN:133</code> uses 133. Without it the bot takes the next number after the last one used. Numbers are never reused after a delete.</div>
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="set_counter">
+        <div class="field"><span class="t-label">Last number used</span>
+          <input type="number" name="last" min="0" max="999999999" value="{{ counter }}">
+          <div class="sub">Next automatic number: {{ counter + 1 }}. Raise it if you already used numbers outside the bot.</div></div>
+        <button class="btn" type="submit">Save counter</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="t-section">
+      <h2>Add a schematic by hand</h2>
+      <div class="sub">The bot posts it like a forwarded one. Leave the number empty to auto-number.</div>
+      {% if pairs %}
+      <form method="post" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="add">
+        <div class="field"><span class="t-label">Channel pair</span>
+          <select name="pair_id" required>
+            {% for p in pairs %}<option value="{{ p.id }}">#{{ chan_name.get(p.forward_channel_id, '?') }} → #{{ chan_name.get(p.post_channel_id, '?') }}</option>{% endfor %}
+          </select></div>
+        <div class="field"><span class="t-label">Title</span><input type="text" name="title" maxlength="100" required></div>
+        <div class="field"><span class="t-label">Creator</span><input type="text" name="creator" maxlength="64" required></div>
+        <div class="field"><span class="t-label">Number (optional)</span><input type="number" name="number" min="1" max="999999999"></div>
+        <div class="field"><span class="t-label">Schematic file</span><input type="file" name="schematic" accept=".litematic,.schem,.nbt" required></div>
+        <div class="field"><span class="t-label">Photos (optional, up to 9)</span><input type="file" name="photos" accept="image/*" multiple></div>
+        <button class="btn" type="submit">Post schematic</button>
+      </form>
+      {% else %}<div class="empty">Add a channel pair first.</div>{% endif %}
+    </div>
+
+    <div class="t-section">
+      <h2>Recent jobs</h2>
+      <div class="sub">Add, edit and delete from this page run through the bot. Reload to see the result.</div>
+      {% if jobs %}
+      <table>
+        <thead><tr><th>When</th><th>Job</th><th>Result</th></tr></thead>
+        <tbody>{% for j in jobs %}<tr><td>{{ j.when }}</td><td>{{ j.op }}{% if j.label %} · {{ j.label }}{% endif %}{% if j.number %} · #{{ j.number }}{% endif %}</td><td>{{ j.status }}{% if j.result %} — {{ j.result }}{% endif %}</td></tr>{% endfor %}</tbody>
+      </table>
+      {% else %}<div class="empty">No jobs yet.</div>{% endif %}
     </div>
   </div>
 
   <div class="t-section">
-    <h2>Records</h2>
-    <div class="sub">The last 50 schematics in this server. <b>SN</b> is ours; <b>Original SN</b> is whatever number the file arrived with.</div>
+    <h2>Schematics ({{ total }})</h2>
+    <div class="sub">Search by number, title or creator. Edit changes the Discord post in place; if the file name changes the files are re-uploaded.</div>
+    <form method="get">
+      <div class="field"><input type="text" name="q" value="{{ q }}" placeholder="Search number, title or creator"></div>
+      <button class="btn" type="submit">Search</button>
+    </form>
     {% if rows %}
     <table>
-      <thead><tr><th>SN</th><th>Title</th><th>Original SN</th><th>Creator</th><th>Points</th><th>Forwarded by</th><th></th></tr></thead>
+      <thead><tr><th>No.</th><th>Title</th><th>Creator</th><th>Points</th><th>Channel</th><th>Date</th><th></th></tr></thead>
       <tbody>
         {% for r in rows %}
         <tr>
           <td><b>#{{ r.number }}</b></td>
-          <td>{{ r.title or '—' }}</td>
-          <td>{% if r.original_sn %}<code>{{ r.original_sn }}</code>{% else %}—{% endif %}</td>
+          <td>{{ r.title or '—' }}
+            <details>
+              <summary>Edit</summary>
+              <form method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="action" value="edit"><input type="hidden" name="number" value="{{ r.number }}">
+                <div class="field"><span class="t-label">Title</span><input type="text" name="title" maxlength="100" value="{{ r.title }}" required></div>
+                <div class="field"><span class="t-label">Creator</span><input type="text" name="creator" maxlength="64" value="{{ r.creator }}" required></div>
+                <div class="field"><span class="t-label">Number</span><input type="number" name="new_number" min="1" max="999999999" value="{{ r.number }}"></div>
+                <div class="field"><span class="t-label">Description (empty = the pair's description)</span><textarea name="description" maxlength="1000">{{ r.description or '' }}</textarea></div>
+                <button class="btn" type="submit">Save changes</button>
+              </form>
+            </details></td>
           <td>{{ r.creator or '—' }}</td>
-          <td>{{ r.points or 0 }}</td>
-          <td>{% if r.awarded_to %}<code>{{ r.awarded_to }}</code>{% else %}—{% endif %}</td>
-          <td>{% if r.post_channel_id and r.message_id %}<a href="https://discord.com/channels/{{ guild_id }}/{{ r.post_channel_id }}/{{ r.message_id }}" target="_blank" rel="noopener">open</a>{% endif %}</td>
+          <td>{% if r.points %}{{ r.points }}{% if r.awarded_name %} · {{ r.awarded_name }}{% endif %}{% else %}—{% endif %}</td>
+          <td>#{{ r.channel }}</td>
+          <td>{{ r.date }}</td>
+          <td>
+            <a href="{{ r.url }}" target="_blank" rel="noopener">open</a>
+            <form method="post" onsubmit="return confirm('Delete schematic #{{ r.number }} and its Discord post?')">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="action" value="delete"><input type="hidden" name="number" value="{{ r.number }}">
+              <button class="btn" type="submit">Delete</button>
+            </form></td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
-    {% else %}
-    <div class="empty">No schematics yet. Forward a build file in a watched channel.</div>
-    {% endif %}
+    {% else %}<div class="empty">{{ 'Nothing matches that search.' if q else 'No schematics yet. Forward a build file in a watched channel.' }}</div>{% endif %}
   </div>
 </div>
+<script>
+(function () {
+  var pairs = {{ pairs|tojson }};
+  var sel = document.getElementById('copy-from');
+  var form = document.getElementById('add-pair-form');
+  if (!sel || !form) return;
+  sel.addEventListener('change', function () {
+    var p = pairs.filter(function (x) { return x.id === sel.value; })[0];
+    if (!p) return;
+    ['header', 'title_format', 'creator_format', 'poster_format', 'description', 'filename_format'].forEach(function (n) {
+      if (form.elements[n]) form.elements[n].value = p[n] || '';
+    });
+    if (form.elements['header_position']) form.elements['header_position'].value = p.header_position === 'below' ? 'below' : 'above';
+    if (form.elements['points']) form.elements['points'].value = p.points == null ? '' : p.points;
+    if (form.elements['show_sn']) form.elements['show_sn'].checked = p.show_sn !== false;
+  });
+})();
+</script>
 {% include '_footer.html' %}
+</body>
+</html>
