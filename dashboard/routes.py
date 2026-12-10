@@ -4012,61 +4012,82 @@ def register_routes(app, discord_session):
     # -----------------------------------------------------------------
     @bp.route("/guild/<guild_id>/build-service", methods=["GET", "POST"])
     def build_service_page(guild_id):
+        import os
+        from datetime import datetime, timezone
+        from utils import build_settings_form as bsf
         if not _is_authed(discord_session):
             return redirect(url_for("dashboard.login"))
         _require_guild_access(discord_session, guild_id)
+
+        def back(**kw):
+            return redirect(url_for("dashboard.build_service_page", guild_id=guild_id, **kw))
 
         upload_max = 25 * 1024 * 1024          # same limit the bot uses
         if request.method == "POST":
             section = request.form.get("section", "settings")
             if section == "build":
-                build_id = request.form.get("build_id") or None
-                name = (request.form.get("name") or "").strip()[:100]
-                price = parse_amount(request.form.get("price")) or 0
-                description = (request.form.get("description") or "").strip()[:1000]
-                active = request.form.get("active") == "on"
-                fields = {"name": name, "price": int(price), "description": description,
-                          "active": active}
+                build_id = (request.form.get("build_id") or "").strip() or None
+                name = (request.form.get("name") or "").strip()[:80]
+                price_text = (request.form.get("price") or "").strip()
+                price = bsf.parse_amount(price_text, allow_zero=False)
                 upload = request.files.get("build_file")
-                if upload and upload.filename:
+                has_file = bool(upload and upload.filename)
+                if not name:
+                    return back(error="name")
+                if price is None:
+                    return back(error="price")
+                if has_file and not upload.filename.lower().endswith((".litematic", ".schem", ".nbt")):
+                    return back(error="filetype")
+                if not build_id and not has_file:
+                    return back(error="nofile")
+                fields = {"name": name, "price": int(price), "price_text": price_text}
+                if has_file:
                     data = upload.read()
+                    if not data:
+                        return back(error="nofile")
                     if len(data) > upload_max:
-                        return redirect(url_for("dashboard.build_service_page", guild_id=guild_id,
-                                                error="upload_too_big"))
+                        return back(error="upload_too_big")
                     fields["file_id"] = dashboard_db.store_build_upload(
                         guild_id, upload.filename, data, upload.mimetype)
-                    fields["filename"] = upload.filename[:100]
-                if name:
-                    if not build_id:
-                        fields["position"] = len(dashboard_db.get_builds(guild_id))
+                    fields["filename"] = os.path.basename(upload.filename)[:100]
+                    fields["size"] = len(data)
+                if not build_id:
+                    fields["created_at"] = datetime.now(timezone.utc)
+                    fields["active"] = True
+                try:
                     dashboard_db.save_build(guild_id, build_id, fields)
-                return redirect(url_for("dashboard.build_service_page", guild_id=guild_id, saved=1))
+                except Exception:
+                    return back(error="notfound")
+                return back(saved=1)
             if section == "delete_build":
-                dashboard_db.delete_build(request.form.get("build_id") or "")
-                return redirect(url_for("dashboard.build_service_page", guild_id=guild_id, saved=1))
+                dashboard_db.delete_build(guild_id, request.form.get("build_id") or "")
+                return back(saved=1)
 
-            def ids(name):
-                return [str(v) for v in request.form.getlist(name) if v]
-
-            dashboard_db.update_build_settings(guild_id, {
-                "panel_channel_id": request.form.get("panel_channel_id") or None,
-                "ticket_category_id": request.form.get("ticket_category_id") or None,
-                "overflow_category_ids": ids("overflow_category_ids"),
-                "ping_role_ids": ids("ping_role_ids"),
-                "allow_role_ids": ids("allow_role_ids"),
-                "manager_role_id": request.form.get("manager_role_id") or None,
-                "log_channel_id": request.form.get("log_channel_id") or None,
-                "transcript_channel_id": request.form.get("transcript_channel_id") or None,
-                "receiver_ign": (request.form.get("receiver_ign") or "").strip()[:16] or None,
-                "fee_percent": max(0, min(100, int(request.form.get("fee_percent") or 0))),
-                "price_per_block": float(request.form.get("price_per_block") or 0),
-                "verification": request.form.get("verification") == "on",
-                # Panel look: title, image URL, footer text (all optional, with safe defaults)
-                "panel_title": (request.form.get("panel_title") or "").strip()[:200] or None,
-                "panel_image_url": (request.form.get("panel_image_url") or "").strip()[:400] or None,
-                "panel_footer": (request.form.get("panel_footer") or "").strip()[:300] or None,
-            })
-            return redirect(url_for("dashboard.build_service_page", guild_id=guild_id, saved=1))
+            update, unset, err = bsf.parse_settings(
+                request.form, get_categories(int(guild_id)), get_guild_roles(int(guild_id)),
+                get_text_channels(int(guild_id)))
+            if err:
+                return back(error=err)
+            images = []
+            for kind in ("banner", "logo"):
+                up = request.files.get(f"panel_{kind}")
+                if up and up.filename:
+                    data = up.read(bsf.PANEL_IMAGE_LIMITS[kind] + 1)
+                    if len(data) > bsf.PANEL_IMAGE_LIMITS[kind]:
+                        return back(error="panel_image_size")
+                    sniff = bsf.sniff_image(data)
+                    if not sniff:
+                        return back(error="panel_image_type")
+                    images.append((kind, data, sniff))
+                elif request.form.get(f"remove_{kind}") == "on":
+                    images.append((kind, None, None))
+            dashboard_db.update_build_settings(guild_id, update, unset)
+            for kind, data, sniff in images:
+                if data is None:
+                    dashboard_db.remove_panel_image(guild_id, kind)
+                else:
+                    dashboard_db.store_panel_image(guild_id, kind, data, sniff[0], sniff[1])
+            return back(saved=1)
 
         return render_template(
             "build_service.html",
@@ -4080,6 +4101,92 @@ def register_routes(app, discord_session):
             roles=get_guild_roles(int(guild_id)),
             saved=request.args.get("saved"),
             error=request.args.get("error"),
+            error_text=bsf.ERROR_TEXT.get(request.args.get("error") or ""),
+            fmt_price=bsf.fmt_price,
+        )
+
+    # -----------------------------------------------------------------
+    # Builder tracker (what each builder built, was paid and was rated)
+    # -----------------------------------------------------------------
+    @bp.route("/guild/<guild_id>/build-tracker", methods=["GET", "POST"])
+    def build_tracker_page(guild_id):
+        from utils import build_settings_form as bsf
+        from config.constants import TAX_PERCENT
+        if not _is_authed(discord_session):
+            return redirect(url_for("dashboard.login"))
+        _require_guild_access(discord_session, guild_id)
+
+        def back(**kw):
+            return redirect(url_for("dashboard.build_tracker_page", guild_id=guild_id, **kw))
+
+        if request.method == "POST":
+            f = request.form
+            action = f.get("action", "")
+            if action == "ledger_save":
+                uid = (f.get("user_id") or "").strip()
+                if not uid.isdigit():
+                    return back(error="ledger_user")
+                name = (f.get("build_name") or "").strip()[:80]
+                worth = bsf.parse_amount(f.get("worth"))
+                received = bsf.parse_amount(f.get("received"))
+                rating_txt = (f.get("rating") or "").strip()
+                rating = None
+                if rating_txt:
+                    if not rating_txt.isdigit() or not 1 <= int(rating_txt) <= 5:
+                        return back(error="ledger_form")
+                    rating = int(rating_txt)
+                if not name or worth is None or received is None:
+                    return back(error="ledger_form")
+                ok = dashboard_db.save_ledger_entry(
+                    guild_id, (f.get("entry_id") or "").strip(),
+                    {"build_name": name, "worth": worth, "received": received, "rating": rating,
+                     "paid": f.get("paid") == "on", "builder_id": uid})
+                return back(saved="1") if ok else back(error="ledger_missing")
+            if action == "ledger_delete":
+                dashboard_db.delete_ledger_entry(guild_id, (f.get("entry_id") or "").strip())
+                return back(saved="1")
+            if action == "ledger_clear":
+                uid = (f.get("user_id") or "").strip()
+                if uid.isdigit():
+                    dashboard_db.clear_builder_ledger(guild_id, uid)
+                return back(saved="1")
+            if action == "ledger_reset_all":
+                if (f.get("confirm") or "").strip() != "RESET":
+                    return back(error="reset_confirm")
+                return back(saved="reset", n=dashboard_db.reset_build_stats(guild_id))
+            if action == "ledger_backfill":
+                cur = dashboard_db.get_build_settings(guild_id)
+                fee = cur.get("fee_percent")
+                fee = bsf.PAYOUT_FEE_PERCENT if fee in (None, "") else int(fee)
+                return back(saved="backfill", n=dashboard_db.backfill_ledger(guild_id, fee, TAX_PERCENT))
+            return back()
+
+        by_builder = {}
+        for e in dashboard_db.get_builder_ledger(guild_id):
+            e["id"] = str(e["_id"])
+            e["worth_fmt"] = bsf.fmt_price(e.get("worth"))
+            e["received_fmt"] = bsf.fmt_price(e.get("received"))
+            e["worth_raw"] = int(e.get("worth") or 0)
+            e["received_raw"] = int(e.get("received") or 0)
+            e["when"] = e["created_at"].strftime("%Y-%m-%d") if hasattr(e.get("created_at"), "strftime") else ""
+            by_builder.setdefault(e.get("builder_id"), []).append(e)
+        builders = []
+        for uid, rows in by_builder.items():
+            rated = [r["rating"] for r in rows if r.get("rating")]
+            paid = [r for r in rows if r.get("paid")]
+            builders.append({
+                "id": uid, "name": next((r["builder_name"] for r in rows if r.get("builder_name")), "") or "Unknown user",
+                "entries": rows, "builds_done": len(rows),
+                "worth": bsf.fmt_price(sum(r["worth_raw"] for r in rows)),
+                "received": bsf.fmt_price(sum(r["received_raw"] for r in paid)),
+                "pending": sum(1 for r in rows if not r.get("paid")),
+                "rating": f"{sum(rated) / len(rated):.2f}" if rated else "—", "rating_n": len(rated),
+            })
+        builders.sort(key=lambda b: (-b["builds_done"], b["name"].lower()))
+        return render_template(
+            "build_tracker.html", guild_id=guild_id, builders=builders,
+            saved=request.args.get("saved"), n=request.args.get("n"),
+            error=request.args.get("error"), error_text=bsf.ERROR_TEXT.get(request.args.get("error") or ""),
         )
 
     # -----------------------------------------------------------------

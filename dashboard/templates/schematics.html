@@ -27,6 +27,7 @@
     table { width:100%; border-collapse: collapse; margin-top: 8px; }
     th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); font-size: 12.5px; }
     th { color: var(--text-muted); font-weight: 700; }
+    select[multiple] { min-height: 150px; }
     .empty { color: var(--text-muted); font-size: 13px; padding: 18px 0; text-align: center; }
   </style>
   <script src="{{ url_for('static', filename='script.js') }}" defer></script>
@@ -39,84 +40,82 @@
 
 <div class="t-content">
   <div class="page-title">Schematics</div>
-  <p class="page-sub">Post a <code>.litematic</code> / <code>.schem</code> / <code>.nbt</code> file from the dashboard or with <code>/schematic post</code> and the bot renders an isometric preview and posts it to the configured channel.</p>
+  <p class="page-sub">Staff registry. When staff post or <b>forward</b> a <code>.litematic</code> / <code>.schem</code> / <code>.nbt</code> in a watched channel, the bot copies it to the post channel as a numbered record (<b>SN #1, #2, …</b>) with the title and text that came with it, and the staff member who forwarded it earns points. If the file already had its own serial number, it is shown as <b>Original SN</b> and is never mixed up with ours.</p>
 
   {% if request.args.get('ok') == 'saved' %}<div class="banner-ok">Settings saved.</div>{% endif %}
-  {% if request.args.get('ok') == 'queued' %}<div class="banner-ok">File queued. The bot will render and post it within a few seconds — reload to see it in the gallery below.</div>{% endif %}
-  {% if request.args.get('error') == 'nofile' %}<div class="banner-bad">Pick a file first.</div>{% endif %}
-  {% if request.args.get('error') == 'toobig' %}<div class="banner-bad">That file is bigger than 25 MB.</div>{% endif %}
 
   <div class="grid2">
     <div class="t-section">
       <h2>Settings</h2>
-      <div class="sub">Where schematic posts go and who can post via the slash command. The dashboard upload is gated by Manage Server.</div>
+      <div class="sub">Where forwarded builds are picked up, where the records go, and who can edit or delete them.</div>
       <form method="post" action="{{ url_for('extras.schematics_save', guild_id=guild_id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="field">
-          <span class="t-label">Schematic channel (where posts go)</span>
-          <select name="channel_id">
-            <option value="">— none —</option>
-            {% for c in channels %}<option value="{{ c.id }}" {{ 'selected' if s.channel_id == c.id }}>#{{ c.name }}</option>{% endfor %}
+          <span class="t-label">Watch channels (staff channels where build files are forwarded; hold Ctrl / Cmd to pick several)</span>
+          <select name="forward_channel_ids" multiple>
+            {% for c in channels %}<option value="{{ c.id }}" {{ 'selected' if c.id|string in forward_ids }}>#{{ c.name }}</option>{% endfor %}
           </select>
         </div>
         <div class="field">
-          <span class="t-label">Allow role IDs for /schematic (one per line or comma-separated; admins always allowed)</span>
-          <textarea name="allow_role_ids" rows="3" placeholder="1234567890\n9876543210">{{ (s.allow_role_ids or []) | join('\n') }}</textarea>
+          <span class="t-label">Post channel (where the numbered records go)</span>
+          <select name="post_channel_id">
+            <option value="">— none —</option>
+            {% for c in channels %}<option value="{{ c.id }}" {{ 'selected' if s.post_channel_id|string == c.id|string }}>#{{ c.name }}</option>{% endfor %}
+          </select>
         </div>
         <div class="field">
-          <span class="t-label">Default title (used when the poster doesn't set one)</span>
-          <input type="text" name="default_title" value="{{ s.default_title or '' }}" maxlength="200" placeholder="e.g. This week's build">
+          <span class="t-label">Staff role (can edit, delete and see the points board; the server owner always can)</span>
+          <select name="role_id">
+            <option value="">— owner only —</option>
+            {% for r in roles %}<option value="{{ r.id }}" {{ 'selected' if s.role_id|string == r.id|string }}>@{{ r.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <span class="t-label">Points per forwarded schematic</span>
+          <input type="number" name="points_default" min="0" max="100000" value="{{ points_default }}">
         </div>
         <button class="btn" type="submit">Save settings</button>
       </form>
+      <p class="sub" style="margin-top:14px;">Commands: <code>/schematic leaderboard</code>, <code>/schematic edit number:&lt;SN&gt;</code>, <code>/schematic delete number:&lt;SN&gt;</code>. Turn them on for your staff role on Command Permissions.</p>
     </div>
 
     <div class="t-section">
-      <h2>Upload a schematic</h2>
-      <div class="sub">Renders immediately and posts to the channel set above.</div>
-      <form method="post" action="{{ url_for('extras.schematics_post', guild_id=guild_id) }}" enctype="multipart/form-data">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <input type="hidden" name="channel_id" value="{{ s.channel_id or '' }}">
-        <div class="field">
-          <span class="t-label">File (.litematic / .schem / .nbt, max 25 MB)</span>
-          <input type="file" name="file" accept=".litematic,.schem,.nbt,.schema" required>
-        </div>
-        <div class="field">
-          <span class="t-label">Title (optional)</span>
-          <input type="text" name="title" maxlength="200" placeholder="Defaults to the file name">
-        </div>
-        <div class="field">
-          <span class="t-label">Description (optional, shown under the preview)</span>
-          <textarea name="description" rows="3" maxlength="1000" placeholder="A short note about this build"></textarea>
-        </div>
-        <button class="btn" type="submit">Render &amp; post</button>
-      </form>
+      <h2>Points board</h2>
+      <div class="sub">Top staff by schematic points (the same board as <code>/schematic leaderboard</code>).</div>
+      {% if board %}
+      <table>
+        <thead><tr><th>#</th><th>Staff (Discord ID)</th><th>Points</th><th>Schematics</th></tr></thead>
+        <tbody>
+          {% for b in board %}<tr><td>{{ loop.index }}</td><td><code>{{ b._id }}</code></td><td>{{ '{:,}'.format(b.points) }}</td><td>{{ b.count }}</td></tr>{% endfor %}
+        </tbody>
+      </table>
+      {% else %}<div class="empty">No points yet.</div>{% endif %}
     </div>
   </div>
 
   <div class="t-section">
-    <h2>Recent posts</h2>
-    <div class="sub">The last 50 schematics posted in this server.</div>
-    {% if posts %}
+    <h2>Records</h2>
+    <div class="sub">The last 50 schematics in this server. <b>SN</b> is ours; <b>Original SN</b> is whatever number the file arrived with.</div>
+    {% if rows %}
     <table>
-      <thead><tr><th>Title</th><th>File</th><th>Size (X×Y×Z)</th><th>Posted</th><th></th></tr></thead>
+      <thead><tr><th>SN</th><th>Title</th><th>Original SN</th><th>Creator</th><th>Points</th><th>Forwarded by</th><th></th></tr></thead>
       <tbody>
-        {% for p in posts %}
+        {% for r in rows %}
         <tr>
-          <td>{{ p.title or '—' }}</td>
-          <td><code>{{ p.filename }}</code></td>
-          <td>{{ p.size_xyz|join("×") if p.size_xyz else '—' }}</td>
-          <td>{% if p.posted_at %}{{ p.posted_at|round(0)|int }} (epoch){% endif %}</td>
-          <td>{% if p.channel_id and p.message_id %}<a href="https://discord.com/channels/{{ guild_id }}/{{ p.channel_id }}/{{ p.message_id }}" target="_blank" rel="noopener">open</a>{% endif %}</td>
+          <td><b>#{{ r.number }}</b></td>
+          <td>{{ r.title or '—' }}</td>
+          <td>{% if r.original_sn %}<code>{{ r.original_sn }}</code>{% else %}—{% endif %}</td>
+          <td>{{ r.creator or '—' }}</td>
+          <td>{{ r.points or 0 }}</td>
+          <td>{% if r.awarded_to %}<code>{{ r.awarded_to }}</code>{% else %}—{% endif %}</td>
+          <td>{% if r.post_channel_id and r.message_id %}<a href="https://discord.com/channels/{{ guild_id }}/{{ r.post_channel_id }}/{{ r.message_id }}" target="_blank" rel="noopener">open</a>{% endif %}</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
     {% else %}
-    <div class="empty">No schematics posted yet.</div>
+    <div class="empty">No schematics yet. Forward a build file in a watched channel.</div>
     {% endif %}
   </div>
 </div>
 {% include '_footer.html' %}
-</body>
-</html>

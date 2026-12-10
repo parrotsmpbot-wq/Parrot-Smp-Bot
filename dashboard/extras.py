@@ -243,36 +243,44 @@ def market_save(guild_id):
 
 
 # ---------------------------------------------------------------------------
-# Per-guild: Schematics posting
+# Per-guild: Schematics (staff registry: forwarded builds become numbered records + points)
 # ---------------------------------------------------------------------------
 @extras_bp.route("/guild/<guild_id>/schematics")
 def schematics_page(guild_id):
-    from cogs import schematics as sch
+    from utils import schematic_points as sp
     discord_session = _discord_session()
     if not _is_authed(discord_session):
         return redirect(url_for("dashboard.login"))
     guild = _require_guild_access(discord_session, guild_id)
-    doc = dashboard_db.get_db()["schematic_settings"].find_one({"_id": str(guild_id)}) or {}
-    for k, v in sch._defaults().items():
-        doc.setdefault(k, v)
-    posts = list(dashboard_db.get_db()["schematic_posts"].find(
-        {"guild_id": str(guild_id)},
-        projection={"_id": 0, "post_id": 1, "title": 1, "filename": 1,
-                    "channel_id": 1, "message_id": 1, "posted_by": 1, "posted_at": 1, "size_xyz": 1},
-    ).sort("posted_at", -1).limit(50))
+    db = dashboard_db.get_db()
+    doc = db["schematic_settings"].find_one({"_id": str(guild_id)}) or {}
+    rows = list(db["schematics"].find(
+        {"guild_id": str(guild_id), "status": "posted"},
+        projection={"_id": 0, "number": 1, "title": 1, "original_sn": 1, "creator": 1, "points": 1,
+                    "awarded_to": 1, "filename": 1, "post_channel_id": 1, "message_id": 1},
+    ).sort("number", -1).limit(50))
+    board = list(db["schematics"].aggregate([
+        {"$match": {"guild_id": str(guild_id), "status": "posted", "points": {"$gt": 0},
+                    "awarded_to": {"$nin": [None, ""]}}},
+        {"$group": {"_id": "$awarded_to", "points": {"$sum": "$points"}, "count": {"$sum": 1}}},
+        {"$sort": {"points": -1, "count": -1}}, {"$limit": sp.LEADERBOARD_SIZE},
+    ]))
     return render_template(
         "schematics.html",
         guild_id=guild_id, guild=guild,
         active_nav="schematics",
         s=doc,
+        forward_ids=[str(c) for c in (doc.get("forward_channel_ids") or [])],
+        points_default=sp.default_points(doc),
         channels=_text_channels(guild),
         roles=_guild_roles(guild),
-        posts=posts,
+        rows=rows, board=board,
     )
 
 
 @extras_bp.route("/guild/<guild_id>/schematics/save", methods=["POST"])
 def schematics_save(guild_id):
+    from utils import schematic_points as sp
     discord_session = _discord_session()
     if not _is_authed(discord_session):
         abort(403)
@@ -280,59 +288,18 @@ def schematics_save(guild_id):
 
     def _id(field):
         v = (request.form.get(field) or "").strip()
-        return v if v.isdigit() else None
-
-    def _ids(field):
-        raw = (request.form.get(field) or "").replace("\n", ",").split(",")
-        return [x.strip() for x in raw if x.strip().isdigit()]
+        return v if v.isdigit() else ""
 
     update = {
-        "channel_id": _id("channel_id"),
-        "allow_role_ids": _ids("allow_role_ids"),
-        "default_title": (request.form.get("default_title") or "").strip()[:200],
+        "forward_channel_ids": [c for c in request.form.getlist("forward_channel_ids") if c.isdigit()],
+        "post_channel_id": _id("post_channel_id"),
+        "role_id": _id("role_id"),
+        "points_default": sp.clamp_points(request.form.get("points_default"), sp.DEFAULT_POINTS),
     }
     dashboard_db.get_db()["schematic_settings"].update_one(
         {"_id": str(guild_id)}, {"$set": update}, upsert=True
     )
     return redirect(url_for("extras.schematics_page", guild_id=guild_id, ok="saved"))
-
-
-@extras_bp.route("/guild/<guild_id>/schematics/post", methods=["POST"])
-def schematics_post(guild_id):
-    """Upload a file from the dashboard -> queue a dashboard task the bot picks up."""
-    discord_session = _discord_session()
-    if not _is_authed(discord_session):
-        abort(403)
-    _require_guild_access(discord_session, guild_id)
-
-    f = request.files.get("file")
-    if f is None or not f.filename:
-        return redirect(url_for("extras.schematics_page", guild_id=guild_id, error="nofile"))
-    data = f.read()
-    if len(data) > 25 * 1024 * 1024:
-        return redirect(url_for("extras.schematics_page", guild_id=guild_id, error="toobig"))
-    title = (request.form.get("title") or "").strip()[:200]
-    description = (request.form.get("description") or "").strip()[:1000]
-    channel_id = (request.form.get("channel_id") or "").strip()
-
-    # Save to GridFS-ish: store as a dashboard task with the bytes inline (capped at 25MB)
-    from datetime import datetime, timezone
-    dashboard_db.get_db().dashboard_tasks.insert_one({
-        "type": "schematic_post",
-        "guild_id": str(guild_id),
-        "payload": {
-            "guild_id": str(guild_id),
-            "channel_id": channel_id,
-            "filename": f.filename,
-            "title": title,
-            "description": description,
-            "posted_by": "dashboard",
-            "data_b64": __import__("base64").b64encode(data).decode("ascii"),
-        },
-        "created_at": datetime.now(timezone.utc),
-        "done": False, "error": None,
-    })
-    return redirect(url_for("extras.schematics_page", guild_id=guild_id, ok="queued"))
 
 
 # ---------------------------------------------------------------------------

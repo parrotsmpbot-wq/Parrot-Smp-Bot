@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>{{ brand_name }} · Builder tracker</title>
+  <script src="{{ url_for('static', filename='theme-init.js') }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <style>
+    .t-content { flex:1; min-width:0; overflow-y:auto; padding:0 24px; background:var(--bg-base); }
+    .bs-grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+    @media(max-width:1000px){ .bs-grid{ grid-template-columns:1fr; } }
+    .bs-card { background:var(--bg-surface); border:1px solid var(--border); border-radius:var(--r-lg); padding:20px 22px; margin-bottom:20px; }
+    .bs-card h2 { font-size:15px; font-weight:700; color:var(--text-bright); margin-bottom:12px; }
+    .bs-label { display:block; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--text-muted); margin:12px 0 5px; }
+    .bs-table { width:100%; border-collapse:collapse; font-size:13px; }
+    .bs-table th { text-align:left; font-size:11px; text-transform:uppercase; color:var(--text-muted); padding:0 8px 6px 0; }
+    .bs-table td { padding:8px 8px 8px 0; border-top:1px solid var(--border); color:var(--text-bright); vertical-align:top; }
+    .bs-note { font-size:12px; color:var(--text-muted); line-height:1.6; }
+    .bs-note code { background:var(--bg-overlay); padding:1px 5px; border-radius:3px; }
+    .bs-wrap { overflow-x:auto; }
+    .bs-inline { display:flex; gap:8px; flex-wrap:wrap; align-items:end; }
+    details.bs-edit summary { cursor:pointer; color:var(--text-muted); font-size:12px; }
+    select[multiple] { min-height:90px; }
+  </style>
+  <script src="{{ url_for('static', filename='script.js') }}" defer></script>
+  <link rel="icon" href="{{ brand_favicon_url }}" type="image/png">
+</head>
+<body>
+  {% set active_nav = 'build_tracker' %}
+  {% include '_sidebar.html' %}
+  <div class="t-content"><div class="container">
+    {% if saved == 'reset' %}<div class="embed success"><strong>Stats reset.</strong> {{ n }} records removed.</div>
+    {% elif saved == 'backfill' %}<div class="embed success"><strong>Imported {{ n }} past build{{ '' if n == '1' else 's' }}.</strong></div>
+    {% elif saved %}<div class="embed success"><strong>Saved.</strong></div>{% endif %}
+    {% if error %}<div class="embed"><strong>{{ error_text or 'Something went wrong.' }}</strong></div>{% endif %}
+
+    <div class="embed">
+      <h2>Builder tracker</h2>
+      <p class="bs-note">Every finished build, who built it, what it was worth and what the builder received after the server fee. Entries are added by the bot as builds finish. You can fix, add or remove them here. <b>Worth</b> is the price the customer paid; <b>Received</b> is what the builder got.</p>
+    </div>
+
+    <div class="bs-card"><h2>Add an entry by hand</h2>
+      <form method="post" class="bs-inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="ledger_save">
+        <div><label class="bs-label">Builder's Discord ID</label><input class="input" name="user_id" required placeholder="123456789012345678"></div>
+        <div><label class="bs-label">Build</label><input class="input" name="build_name" required placeholder="Iron farm"></div>
+        <div><label class="bs-label">Worth</label><input class="input" name="worth" required placeholder="250k" style="max-width:110px"></div>
+        <div><label class="bs-label">Received</label><input class="input" name="received" required placeholder="212k" style="max-width:110px"></div>
+        <div><label class="bs-label">Rating 1-5</label><input class="input" name="rating" placeholder="5" style="max-width:80px"></div>
+        <label class="bs-note"><input type="checkbox" name="paid" checked> paid</label>
+        <button class="btn" type="submit">Add</button>
+      </form>
+    </div>
+
+    {% for b in builders %}
+    <div class="bs-card"><h2>{{ b.name }} <span class="bs-note">· <code>{{ b.id }}</code></span></h2>
+      <div class="bs-note">{{ b.builds_done }} build{{ '' if b.builds_done == 1 else 's' }} · worth {{ b.worth }} · received {{ b.received }} · rating {{ b.rating }}{% if b.rating_n %} ({{ b.rating_n }}){% endif %} · {{ b.pending }} unpaid</div>
+      <div class="bs-wrap"><table class="bs-table">
+        <thead><tr><th>Date</th><th>Build</th><th>Worth</th><th>Received</th><th>Rating</th><th>Paid</th><th></th></tr></thead>
+        <tbody>
+        {% for e in b.entries %}
+          <tr><td>{{ e.when }}</td><td>{{ e.build_name }}</td><td>{{ e.worth_fmt }}</td><td>{{ e.received_fmt }}</td><td>{{ e.rating or '—' }}</td><td>{{ 'yes' if e.paid else 'no' }}</td>
+            <td>
+              <details class="bs-edit"><summary>Edit</summary>
+                <form method="post" class="bs-inline" style="margin-top:8px">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="ledger_save"><input type="hidden" name="entry_id" value="{{ e.id }}"><input type="hidden" name="user_id" value="{{ b.id }}">
+                  <input class="input" name="build_name" value="{{ e.build_name }}" style="max-width:160px"><input class="input" name="worth" value="{{ e.worth_raw }}" style="max-width:110px"><input class="input" name="received" value="{{ e.received_raw }}" style="max-width:110px"><input class="input" name="rating" value="{{ e.rating or '' }}" style="max-width:60px">
+                  <label class="bs-note"><input type="checkbox" name="paid" {{ 'checked' if e.paid }}> paid</label><button class="btn" type="submit">Save</button>
+                </form>
+              </details>
+              <form method="post" onsubmit="return confirm('Remove this entry?')" style="display:inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="ledger_delete"><input type="hidden" name="entry_id" value="{{ e.id }}"><button class="btn" type="submit">Remove</button></form>
+            </td></tr>
+        {% endfor %}
+        </tbody></table></div>
+      <form method="post" onsubmit="return confirm('Remove ALL of this builder\'s entries?')" style="margin-top:10px"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="ledger_clear"><input type="hidden" name="user_id" value="{{ b.id }}"><button class="btn" type="submit">Clear this builder</button></form>
+    </div>
+    {% else %}
+    <div class="bs-card"><div class="bs-note">No entries yet. Builds show up here when builders finish them.</div></div>
+    {% endfor %}
+
+    <div class="bs-grid">
+      <div class="bs-card"><h2>Import past builds</h2>
+        <div class="bs-note">Adds finished builds from before the tracker existed. Safe to run again; nothing is duplicated.</div>
+        <form method="post" style="margin-top:10px"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="ledger_backfill"><button class="btn" type="submit">Import</button></form>
+      </div>
+      <div class="bs-card"><h2>Reset all stats</h2>
+        <div class="bs-note">Removes every tracker entry, payment, payout and review for this server. Builds, settings, panels, open tickets and live payments are kept. This can't be undone.</div>
+        <form method="post" class="bs-inline" style="margin-top:10px"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="ledger_reset_all"><input class="input" name="confirm" placeholder="Type RESET" style="max-width:140px"><button class="btn" type="submit">Reset</button></form>
+      </div>
+    </div>
+
+  </div></div>
+  {% include '_footer.html' %}
+</body>
+</html>

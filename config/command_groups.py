@@ -39,6 +39,7 @@ STAFF_COMMANDS = {
                           "giveaway rps", "giveaway splitsteal",
                           "giveaway end", "giveaway reroll", "giveaway delete",
                           "poll create", "poll end"],
+    "Build schematics": ["schematic leaderboard", "schematic edit", "schematic delete"],
 }
 
 BUILDER_COMMANDS = {
@@ -50,7 +51,7 @@ BUILDER_COMMANDS = {
 }
 
 BUILD_MANAGER_COMMANDS = {
-    "The panel": ["bm panel"],
+    "The panel": ["bm panel", "bm recap", "bm queue"],
     "Manage builds": ["bm assign", "bm unassign", "bm cancel-pay", "bm reset-quote",
                       "bm repost-quote", "bm skip-file"],
     "Prices": ["bm price set", "bm price more", "bm price less", "bm price cancel", "bm price force"],

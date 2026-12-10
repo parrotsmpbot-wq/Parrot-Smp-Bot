@@ -52,6 +52,8 @@ RISKY_WORDS = {
     "nick", "role", "temprole", "reactionrole", "promote", "demote", "strike", "blacklist",
     "remove", "delete", "reset", "resetall", "refund", "payout", "force", "close", "steal",
     "setlevel", "xp", "scammer", "clear", "wipe",
+    # Build Service: anything that moves money or changes who does a build
+    "price", "assign", "unassign", "cancel", "pay", "finish", "quote",
 }
 _YES = {"yes", "y", "yep", "yeah", "yea", "yup", "confirm", "confirmed", "do it", "go ahead",
         "sure", "proceed", "yes do it", "yes please", "yes confirm", "ok do it", "okay do it"}

@@ -16,6 +16,42 @@ Entry fields:
 
 CHANGES = [
     {
+        "date": "2026-12-10",
+        "title": "Build Service: the full original version is back",
+        "tags": ["Commands", "Dashboard", "AI", "Security"],
+        "summary": "The simplified Build Service was replaced by the complete one: intake form, custom-build quotes, Digout, receipt check, reviews, builder payouts, payment and payout logs, the live recap and more.",
+        "details": [
+            "Back: the 'Before we start' form, builders' quotes with the customer picking one, Digout (X*Y*Z*price per block), the 'did you receive it?' check, star ratings and written reviews with the live average-rating panel (5 stars automatically after 24 hours), finished-ticket category, the pay-builder embed with Pay Now, payment and payout logs, price changes after payment, refunds, the owner share and the live recap. /bm queue is back too.",
+            "The Build Service dashboard page now has every setting: roles, ticket and finished categories, max tickets, receiver IGN, server fee, price per block, owner cuts, the four log channels and the panel look (title, colour, intro, banner, logo). Anything you had set before is kept.",
+            "New Builder tracker page: each builder's builds, what they earned, their rating; add, edit or remove entries, import past builds, or reset the stats.",
+            "The server owner and the build manager role manage it. Administrator is not a bypass any more. Turn the /builder and /bm commands on for your roles on the Command Permissions page.",
+            "The AI can run these commands as the person asking. Anything that moves money or changes who does a build (price, pay, refund, payout, finish, assign, quote, cancel) needs a yes first.",
+            "Builds on the dashboard are now scoped to their own server, so one server's page can't delete another's.",
+        ],
+        "files": ["cogs/builds.py", "utils/build_compat.py", "utils/build_settings_form.py", "utils/sync_db.py",
+                  "utils/rating_chart.py", "dashboard/routes.py", "dashboard/db.py",
+                  "dashboard/templates/build_service.html", "dashboard/templates/build_tracker.html",
+                  "utils/permissions.py", "config/constants.py", "config/command_groups.py"],
+    },
+    {
+        "date": "2026-12-09",
+        "title": "Schematic registry is back (old version restored)",
+        "tags": ["Commands", "Dashboard", "AI"],
+        "summary": "Forward a build file in a staff channel and it becomes a numbered SN record with the title and text that came with it. The staff member earns points.",
+        "details": [
+            "Replaces the /schematic post render command and the old gallery. /render is untouched.",
+            "Watch channels, post channel, staff role and points are on the dashboard's own Schematics page.",
+            "Commands: /schematic leaderboard, /schematic edit number:<SN> and /schematic delete number:<SN>.",
+            "Our SN is always handed out by the bot. If a forwarded file already had its own serial number (SN 123, S/N 45, #7 | Castle, or a card from another registry), it is kept as 'Original SN', taken out of the title and never used as ours.",
+            "The title and description come from the forwarded text (or its embed). No text means the file name is the title.",
+            "The server owner and the picked staff role manage it. Administrator and Manage Server are not a bypass any more.",
+            "The AI has a schematics tool to look records up by SN, and can run the commands (delete asks for a yes first).",
+        ],
+        "files": ["cogs/schematics.py", "utils/schematic_points.py", "dashboard/extras.py",
+                  "dashboard/templates/schematics.html", "config/command_groups.py", "cogs/help.py",
+                  "utils/ai_data.py", "utils/ai_tools.py", "cogs/ai_chat.py"],
+    },
+    {
         "date": "2026-12-08",
         "title": "AI security: no tricking, no escalation",
         "tags": ["Security", "AI"],

@@ -14,3 +14,6 @@ EMOJI_WARNING = "⚠️"
 EMOJI_TICKET = "🎫"
 EMOJI_LOCK = "🔒"
 
+# Server tax: the server charges the SENDER this % extra on every /pay (pay 100m -> 102m leaves the account).
+# Every payout the owners make is reduced so the account that sends it loses exactly the intended amount.
+TAX_PERCENT = 2

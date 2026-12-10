@@ -310,27 +310,64 @@ def get_build_settings(guild_id: str) -> dict:
     return get_db().build_settings.find_one({"_id": str(guild_id)}) or {}
 
 
-def update_build_settings(guild_id: str, update: dict) -> None:
-    get_db().build_settings.update_one({"_id": str(guild_id)}, {"$set": update}, upsert=True)
+def update_build_settings(guild_id: str, update: dict, unset=None) -> None:
+    ops = {"$set": update}
+    if unset:
+        ops["$unset"] = {k: "" for k in unset}
+    get_db().build_settings.update_one({"_id": str(guild_id)}, ops, upsert=True)
+
+
+def store_panel_image(guild_id: str, kind: str, data: bytes, ext: str, mime: str) -> None:
+    """Save the panel banner / logo (GridFS bucket panel_images) and forget the one it replaces."""
+    import gridfs
+    from bson import ObjectId
+    fs = gridfs.GridFS(get_db(), collection="panel_images")
+    old = (get_build_settings(guild_id) or {}).get(f"panel_{kind}_file_id")
+    fid = fs.put(data, filename=f"{kind}.{ext}", guild_id=str(guild_id), content_type=mime)
+    update_build_settings(guild_id, {f"panel_{kind}_file_id": str(fid), f"panel_{kind}_name": f"{kind}.{ext}"})
+    if old:
+        try:
+            fs.delete(ObjectId(old))
+        except Exception:
+            pass
+
+
+def remove_panel_image(guild_id: str, kind: str) -> None:
+    import gridfs
+    from bson import ObjectId
+    old = (get_build_settings(guild_id) or {}).get(f"panel_{kind}_file_id")
+    get_db().build_settings.update_one(
+        {"_id": str(guild_id)}, {"$unset": {f"panel_{kind}_file_id": "", f"panel_{kind}_name": ""}})
+    if old:
+        try:
+            gridfs.GridFS(get_db(), collection="panel_images").delete(ObjectId(old))
+        except Exception:
+            pass
 
 
 def get_builds(guild_id: str) -> list:
     return list(get_db().builds.find({"guild_id": str(guild_id)})
-                .sort([("position", 1), ("name", 1)]))
+                .sort([("created_at", 1), ("position", 1), ("name", 1)]))
 
 
 def save_build(guild_id: str, build_id: str, fields: dict) -> None:
     """Create or update a build offered on the panel. build_id None creates one."""
     from bson import ObjectId
     if build_id:
-        get_db().builds.update_one({"_id": ObjectId(build_id)}, {"$set": fields})
+        res = get_db().builds.update_one({"_id": ObjectId(build_id), "guild_id": str(guild_id)}, {"$set": fields})
+        if not res.matched_count:
+            raise LookupError("build not found in this server")
     else:
         get_db().builds.insert_one({"guild_id": str(guild_id), **fields})
 
 
-def delete_build(build_id: str) -> None:
+def delete_build(guild_id: str, build_id: str) -> None:
+    """Only a build that belongs to this server (a server's page must not delete another's)."""
     from bson import ObjectId
-    get_db().builds.delete_one({"_id": ObjectId(build_id)})
+    try:
+        get_db().builds.delete_one({"_id": ObjectId(build_id), "guild_id": str(guild_id)})
+    except Exception:
+        pass
 
 
 def store_build_upload(guild_id: str, name: str, data: bytes, content_type: str = None) -> str:
@@ -362,8 +399,92 @@ def get_build_tickets(guild_id: str, limit: int = 25) -> list:
 
 
 def get_pay_log(guild_id: str, limit: int = 25) -> list:
-    return list(get_db().pay_log.find({"guild_id": str(guild_id)})
-                .sort("at", -1).limit(limit))
+    """Every payment the bot tracked for build tickets (collection build_payments), newest first."""
+    return list(get_db().build_payments.find({"guild_id": str(guild_id)})
+                .sort("started_at", -1).limit(limit))
+
+
+# ---- Builder tracker (collection builder_ledger) ----------------------------------------
+#   {guild_id, builder_id, builder_name, build_name, worth (gross, no fee), received (after fee),
+#    rating (1-5 | None), paid (bool), source, ticket_id, created_at}
+# The bot adds entries by itself when builds finish; here they can be added / edited / removed.
+def get_builder_ledger(guild_id: str) -> list:
+    return list(get_db().builder_ledger.find({"guild_id": str(guild_id)}).sort("created_at", -1))
+
+
+def save_ledger_entry(guild_id: str, entry_id: str, fields: dict) -> bool:
+    """Edit one entry (entry_id) or add a manual one. False if the entry to edit is gone."""
+    from bson import ObjectId
+    col = get_db().builder_ledger
+    if entry_id:
+        try:
+            res = col.update_one({"_id": ObjectId(entry_id), "guild_id": str(guild_id)},
+                                 {"$set": {**fields, "edited_by": "dashboard"}})
+        except Exception:
+            return False
+        return bool(res.matched_count)
+    col.insert_one({**fields, "guild_id": str(guild_id), "builder_name": "", "source": "manual",
+                    "created_at": datetime.now(timezone.utc)})
+    return True
+
+
+def delete_ledger_entry(guild_id: str, entry_id: str) -> None:
+    from bson import ObjectId
+    try:
+        get_db().builder_ledger.delete_one({"_id": ObjectId(entry_id), "guild_id": str(guild_id)})
+    except Exception:
+        pass
+
+
+def clear_builder_ledger(guild_id: str, builder_id: str) -> None:
+    get_db().builder_ledger.delete_many({"guild_id": str(guild_id), "builder_id": str(builder_id)})
+
+
+def reset_build_stats(guild_id: str) -> int:
+    """Wipe build stats for a server: tracker entries, payments, payouts and reviews. Builder IGNs,
+    the builds list, panels, settings, quotes, open tickets and live payments are kept."""
+    db, gid = get_db(), {"guild_id": str(guild_id)}
+    not_live = {"guild_id": str(guild_id), "status": {"$ne": "tracking"}}
+    removed = db.builder_ledger.delete_many(gid).deleted_count
+    removed += db.build_payments.delete_many(not_live).deleted_count
+    removed += db.build_payouts.delete_many(not_live).deleted_count
+    removed += db.build_reviews.delete_many(gid).deleted_count
+    db.build_tickets.update_many({"guild_id": str(guild_id), "finished": True, "status": {"$ne": "open"}},
+                                 {"$set": {"ledger_reset": True}})
+    db.build_tickets.update_many({"guild_id": str(guild_id), "review_status": "pending"},
+                                 {"$set": {"review_status": "reset"}})
+    return removed
+
+
+def backfill_ledger(guild_id: str, fee_pct: int, tax_pct: int) -> int:
+    """Import finished builds from before the tracker existed (safe to run again)."""
+    from bson import ObjectId
+    db, added = get_db(), 0
+    for t in db.build_tickets.find({"guild_id": str(guild_id), "finished": True,
+                                    "claimed_by": {"$ne": None}, "ledger_reset": {"$ne": True}}):
+        price, name = int(t.get("payout_price") or 0), t.get("payout_build_name") or ""
+        if not price:
+            if t.get("build_id"):
+                try:
+                    b = db.builds.find_one({"_id": ObjectId(t["build_id"])})
+                except Exception:
+                    b = None
+                if b:
+                    price, name = int(b.get("price") or 0), name or b.get("name", "")
+            elif t.get("quote_price"):
+                price, name = int(t["quote_price"]), name or "Custom Build"
+        res = db.builder_ledger.update_one(
+            {"guild_id": str(guild_id), "ticket_id": str(t["_id"])},
+            {"$setOnInsert": {
+                "builder_id": t["claimed_by"], "builder_name": "", "build_name": name or "Build",
+                "worth": price,
+                "received": int(t.get("payout_amount") or (price * (100 - fee_pct) // 100) * 100 // (100 + tax_pct)),
+                "rating": t.get("review_rating"), "paid": t.get("payout_status") == "paid",
+                "source": "backfill", "created_at": t.get("finished_at") or datetime.now(timezone.utc)}},
+            upsert=True)
+        if res.upserted_id:
+            added += 1
+    return added
 
 
 def get_status_role_entries(guild_id: str) -> list:

@@ -340,6 +340,9 @@ class AiChat(commands.Cog):
                 "not just explain. NEVER say a command doesn't exist without calling list_commands "
                 "with a query first. 'mute' = /mute (member, duration like 10m, reason). Mentions in "
                 "the message look like <@123456789>: use the digits as the member/role/channel option. "
+                "Schematic records have an SN (OUR number; /schematic edit and delete take it) and "
+                "maybe an 'original SN' (a different number the file arrived with): look records up "
+                "with the schematics tool and never use the original SN as the SN. "
                 "If a required option is missing (who? how long?), ask ONE short question. After "
                 "running, tell them the result. If run_command says no permission, say that."
             )

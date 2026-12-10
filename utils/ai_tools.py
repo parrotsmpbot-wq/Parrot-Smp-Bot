@@ -10,6 +10,7 @@ Tools:
   - server_summary      : a structured snapshot of the current server
   - open_tickets        : the server's open tickets
   - market_listings     : the server's open market listings
+  - schematics          : the staff schematic registry (records by SN + points board)
   - list_commands       : every command the bot has, that the AI can run
   - run_command         : run one command as the person talking to the AI
   - remember            : save a short fact about the user
@@ -58,6 +59,23 @@ def build_tools(*, search_enabled: bool) -> list:
                 "description": "List this server's open market listings (newest first, up to 25). "
                                "No arguments.",
                 "parameters": {"type": "object", "properties": {}, "required": []},
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "schematics",
+                "description": "Look up the staff schematic registry: records with their SN (OUR "
+                               "number, what /schematic edit and /schematic delete take), title, "
+                               "creator, the file's original SN (a different number it arrived "
+                               "with), points and who forwarded it, plus the points board. Pass "
+                               "'query' (an SN number, or words from the title/creator/file) to "
+                               "search; no query = the newest records. Only the server owner and "
+                               "the schematic staff role can see it.",
+                "parameters": {"type": "object",
+                               "properties": {"query": {"type": "string",
+                                                        "description": "An SN number or title words."}},
+                               "required": []},
             },
         },
         {
@@ -163,6 +181,18 @@ def make_executor(bot, *, guild_id: int, channel_id: int, member_id: int,
                 full = _m is not None and await ai_actions._is_privileged(bot, _m)
                 rows = await ai_data.open_tickets(guild_id, None if full else member_id)
                 return {"tickets": rows, **({} if full else {"note": "Only tickets you opened or claimed are shown."})}
+            if name == "schematics":
+                from utils import schematic_points as sp
+                from database.mongo import get_db
+                _g, _m = await ai_actions._member(bot, guild_id, member_id)
+                if _m is None:
+                    return {"error": "I couldn't find that member."}
+                cfg = await get_db()["schematic_settings"].find_one({"_id": str(guild_id)}) or {}
+                if not sp.may_manage(cfg, [r.id for r in _m.roles],
+                                     bypass=await ai_actions._is_privileged(bot, _m)):
+                    return {"error": "Only the server owner or the schematic staff role can see the "
+                                     "schematic records."}
+                return await ai_data.schematic_records(guild_id, args.get("query", ""))
             if name == "market_listings":
                 return {"listings": await ai_data.market_listings(guild_id)}
             if name == "list_commands":

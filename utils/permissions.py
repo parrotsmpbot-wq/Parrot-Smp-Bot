@@ -188,6 +188,16 @@ async def register_all_commands(bot, guild_ids=None):
             cog_name = cmd.cog.__class__.__name__ if cmd.cog else "Unknown"
             targets.append((cmd.qualified_name, cog_name))
 
+    # Slash-only commands (no text form) that are flagged the same way, e.g. the Build Service.
+    try:
+        for cmd in bot.tree.walk_commands():
+            if getattr(getattr(cmd, "callback", None), "__command_check__", False):
+                targets.append((cmd.qualified_name, "Builds"))
+    except Exception as e:  # noqa: BLE001
+        logger.error(f"[permissions] couldn't walk slash commands: {e}")
+    seen = set()
+    targets = [t for t in targets if not (t[0] in seen or seen.add(t[0]))]
+
     if guild_ids is None:
         guild_ids = [g.id for g in bot.guilds]
 
