@@ -16,24 +16,6 @@ Entry fields:
 
 CHANGES = [
     {
-        "date": "2026-12-10",
-        "title": "Build Service: the full original version is back",
-        "tags": ["Commands", "Dashboard", "AI", "Security"],
-        "summary": "The simplified Build Service was replaced by the complete one: intake form, custom-build quotes, Digout, receipt check, reviews, builder payouts, payment and payout logs, the live recap and more.",
-        "details": [
-            "Back: the 'Before we start' form, builders' quotes with the customer picking one, Digout (X*Y*Z*price per block), the 'did you receive it?' check, star ratings and written reviews with the live average-rating panel (5 stars automatically after 24 hours), finished-ticket category, the pay-builder embed with Pay Now, payment and payout logs, price changes after payment, refunds, the owner share and the live recap. /bm queue is back too.",
-            "The Build Service dashboard page now has every setting: roles, ticket and finished categories, max tickets, receiver IGN, server fee, price per block, owner cuts, the four log channels and the panel look (title, colour, intro, banner, logo). Anything you had set before is kept.",
-            "New Builder tracker page: each builder's builds, what they earned, their rating; add, edit or remove entries, import past builds, or reset the stats.",
-            "The server owner and the build manager role manage it. Administrator is not a bypass any more. Turn the /builder and /bm commands on for your roles on the Command Permissions page.",
-            "The AI can run these commands as the person asking. Anything that moves money or changes who does a build (price, pay, refund, payout, finish, assign, quote, cancel) needs a yes first.",
-            "Builds on the dashboard are now scoped to their own server, so one server's page can't delete another's.",
-        ],
-        "files": ["cogs/builds.py", "utils/build_compat.py", "utils/build_settings_form.py", "utils/sync_db.py",
-                  "utils/rating_chart.py", "dashboard/routes.py", "dashboard/db.py",
-                  "dashboard/templates/build_service.html", "dashboard/templates/build_tracker.html",
-                  "utils/permissions.py", "config/constants.py", "config/command_groups.py"],
-    },
-    {
         "date": "2026-12-09",
         "title": "Schematic registry is back (old version restored)",
         "tags": ["Commands", "Dashboard", "AI"],

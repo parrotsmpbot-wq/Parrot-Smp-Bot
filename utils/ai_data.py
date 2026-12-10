@@ -69,17 +69,15 @@ async def _vouches_summary(guild_id: int, settings: dict) -> dict:
 
 async def _builds_summary(guild_id: int) -> dict:
     try:
-        db = get_db()
-        gid = str(guild_id)
-        open_tickets = await db["build_tickets"].count_documents({"guild_id": gid, "status": "open"})
-        offered = await db["builds"].count_documents({"guild_id": gid, "active": {"$ne": False}})
-        bset = await db["build_settings"].find_one({"_id": gid}) or {}
+        open_builds = await models.builds_col().count_documents(
+            {"guild_id": str(guild_id), "status": {"$in": ["open", "claimed", "paid"]}}
+        )
+        bset = await models.build_settings_col().find_one({"_id": str(guild_id)}) or {}
         return {
-            "builds_offered": offered,
-            "open_build_tickets": open_tickets,
-            "fee_percent": bset.get("fee_percent", 15),
-            "price_per_block": bset.get("price_per_block", 0),
-            "receiver_ign": bset.get("receiver_ign") or None,
+            "open_builds": open_builds,
+            "panel_channel_id": bset.get("panel_channel_id"),
+            "fee_pct": bset.get("fee_pct"),
+            "price_per_block": bset.get("price_per_block"),
         }
     except Exception as e:  # noqa: BLE001
         return {"error": str(e)[:120]}
